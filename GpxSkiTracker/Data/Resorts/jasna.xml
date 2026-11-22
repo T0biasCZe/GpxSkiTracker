@@ -1,0 +1,316 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resort id="jasna" name="Jasná" country="SK" image="jasna.png">
+  <bounds>
+    <topLeft lat="48.9823250" lon="19.5311944" alt="0" />
+    <bottomRight lat="48.9142822" lon="19.6435672" alt="0" />
+  </bounds>
+
+  <lifts>
+    <lift id="b1" name="B1 Fis BubbleJet" type="chairlift" color="#888888">
+      <start name="Zahrádky">
+        <point lat="48.9718908" lon="19.5981528" alt="0" />
+      </start>
+      <end name="Rovná Hoľa">
+        <point lat="48.9571553" lon="19.5970547" alt="0" />
+      </end>
+    </lift>
+    <lift id="b7" name="B7 Dvojsedačka" type="chairlift">
+      <start name="Rovná Hoľa">
+        <point lat="48.9571858" lon="19.5966006" alt="0" />
+      </start>
+      <end name="Koňský Grúň">
+        <point lat="48.9490694" lon="19.5907747" alt="0" />
+      </end>
+    </lift>
+    <lift id="a4" name="A4 Bedruna" type="train">
+      <start name="Koliesko">
+        <point lat="48.9628553" lon="19.5846206" alt="0" />
+      </start>
+      <end name="Priehyba">
+        <point lat="48.9627236" lon="19.5889961" alt="0" />
+      </end>
+    </lift>
+    <lift id="b2" name="B2 Kofolanovka" type="chairlift" color="#FFA500">
+      <start name="Zahrádky">
+        <point lat="48.9714989" lon="19.5965897" alt="0" />
+      </start>
+      <end name="Priehyba">
+        <point lat="48.9610039" lon="19.5906031" alt="0" />
+      </end>
+    </lift>
+    <lift id="a1" name="A1 Funitel" type="gondola">
+      <start name="Priehyba">
+        <point lat="48.9624725" lon="19.5892906" alt="0" />
+      </start>
+      <end name="Chopok">
+        <point lat="48.9439714" lon="19.5900775" alt="0" />
+      </end>
+    </lift>
+    <lift id="a3" name="A3 GrandJet" type="gondola" color="#FFA500">
+      <start name="Grand">
+        <point lat="48.9709319" lon="19.5817214" alt="0" />
+      </start>
+      <end name="Brhliská">
+        <point lat="48.9551533" lon="19.5711214" alt="0" />
+      </end>
+    </lift>
+    <lift id="b3" name="B3" type="chairlift">
+      <start name="Biela Puť">
+        <point lat="48.9706078" lon="19.5836742" alt="0" />
+      </start>
+      <end name="Koliesko">
+        <point lat="48.9633392" lon="19.5844144" alt="0" />
+      </end>
+    </lift>
+    <lift id="a6" name="A6" type="gondola">
+      <start name="Biela Puť">
+        <point lat="48.9707347" lon="19.5848542" alt="0" />
+      </start>
+      <end name="Priehyba">
+        <point lat="48.9631419" lon="19.5897036" alt="0" />
+      </end>
+    </lift>
+    <lift id="b4" name="B4" type="chairlift">
+      <start name="Koliesko">
+        <point lat="48.9637336" lon="19.5852083" alt="0" />
+      </start>
+      <end name="Lukova">
+        <point lat="48.9535892" lon="19.5891781" alt="0" />
+      </end>
+    </lift>
+    <lift id="b5" name="B5 Tatrapoma Express" type="chairlift">
+      <start name="Otupne">
+        <point lat="48.9666778" lon="19.5807450" alt="0" />
+      </start>
+      <end name="Luková">
+        <point lat="48.9527297" lon="19.5879764" alt="0" />
+      </end>
+    </lift>
+    <lift id="b8" name="B8" type="chairlift" color="#0099FF">
+      <start name="Lúčky">
+        <point lat="48.9798119" lon="19.5938664" alt="0" />
+      </start>
+      <end name="Vyhliadka">
+        <point lat="48.9648253" lon="19.6049172" alt="0" />
+      </end>
+    </lift>
+    <lift id="c6" name="C6 Tatrapoma" type="draglift">
+      <start name="Zadné dereše">
+        <point lat="48.9287625" lon="19.5852942" alt="0" />
+      </start>
+      <end name="Dereše">
+        <point lat="48.9398139" lon="19.5746083" alt="0" />
+      </end>
+    </lift>
+    <lift id="a5" name="A5" type="gondola">
+      <start name="Krupová">
+        <point lat="48.9223336" lon="19.5978039" alt="0" />
+      </start>
+      <end name="Kosodrevina">
+        <point lat="48.9325969" lon="19.5990056" alt="0" />
+      </end>
+    </lift>
+    <lift id="a2" name="A2" type="gondola">
+      <start name="Kosodrevina">
+        <point lat="48.9327519" lon="19.5984478" alt="0" />
+      </start>
+      <end name="Chopok">
+        <point lat="48.9434642" lon="19.5902508" alt="0" />
+      </end>
+    </lift>
+    <lift id="b6" name="B6 Tatrapoma" type="chairlift" color="#0099FF">
+      <start name="Srdiečko">
+        <point lat="48.9242933" lon="19.6021383" alt="0" />
+      </start>
+      <end name="Kosodrevina">
+        <point lat="48.9322164" lon="19.5971817" alt="0" />
+      </end>
+    </lift>
+    <lift id="c4" name="C4 Vlek" type="draglift">
+      <polyline>
+        <point lat="48.9228131" lon="19.5973106" alt="0" />
+        <point lat="48.9243217" lon="19.5985872" alt="0" />
+        <point lat="48.9260839" lon="19.6009153" alt="0" />
+      </polyline>
+    </lift>
+  </lifts>
+
+  <slopes>
+    <slope id="konsky-grun" name="Konský grúň" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9490931" lon="19.5939933" />
+        <point lat="48.9514300" lon="19.5985389" />
+        <point lat="48.9542903" lon="19.5976664" />
+        <point lat="48.9528342" lon="19.5941044" />
+      </polygon>
+    </slope>
+    <slope id="fiska" name="FISka" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9687519" lon="19.5984317" />
+        <point lat="48.9693906" lon="19.6003200" />
+        <point lat="48.9648922" lon="19.6039892" />
+        <point lat="48.9643006" lon="19.6016931" />
+      </polygon>
+    </slope>
+    <slope id="majstrovska" name="Majstrovská" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9566153" lon="19.5864797" />
+        <point lat="48.9573761" lon="19.5879389" />
+        <point lat="48.9611519" lon="19.5849778" />
+        <point lat="48.9603158" lon="19.5835256" />
+      </polygon>
+    </slope>
+    <slope id="panorama-chopok" name="Panoráma chopok" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9428992" lon="19.5880461" />
+        <point lat="48.9405503" lon="19.5791842" />
+        <point lat="48.9398597" lon="19.5796775" />
+        <point lat="48.9422039" lon="19.5884108" />
+      </polygon>
+    </slope>
+    <slope id="zadne-derese" name="Zadné dereše" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9395661" lon="19.5800208" />
+        <point lat="48.9383256" lon="19.5753431" />
+        <point lat="48.9300136" lon="19.5838619" />
+        <point lat="48.9357369" lon="19.5868444" />
+      </polygon>
+    </slope>
+    <slope id="predne-derese" name="Predné dereše" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9412550" lon="19.5883036" />
+        <point lat="48.9408322" lon="19.5898914" />
+        <point lat="48.9356311" lon="19.5888186" />
+        <point lat="48.9358283" lon="19.5870161" />
+      </polygon>
+    </slope>
+    <slope id="von-roll" name="Von Roll" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9523950" lon="19.5887756" />
+        <point lat="48.9524233" lon="19.5903350" />
+        <point lat="48.9493419" lon="19.5906925" />
+        <point lat="48.9493656" lon="19.5888831" />
+      </polygon>
+    </slope>
+    <slope id="luckys" name="Lúčky" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9777617" lon="19.5965564" />
+        <point lat="48.9772711" lon="19.5958947" />
+        <point lat="48.9742358" lon="19.5996714" />
+        <point lat="48.9745669" lon="19.6005081" />
+      </polygon>
+    </slope>
+    <slope id="habarka" name="Habarka" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9638861" lon="19.6043169" />
+        <point lat="48.9635197" lon="19.6050786" />
+        <point lat="48.9626744" lon="19.6045422" />
+        <point lat="48.9629244" lon="19.6038931" />
+      </polygon>
+    </slope>
+    <slope id="vrcholova" name="Vrcholová" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9474642" lon="19.5885722" />
+        <point lat="48.9475908" lon="19.5904500" />
+        <point lat="48.9449097" lon="19.5906822" />
+        <point lat="48.9446067" lon="19.5891158" />
+      </polygon>
+    </slope>
+    <slope id="vyhliadkova" name="Vyhliadkova" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9387203" lon="19.5951742" />
+        <point lat="48.9389833" lon="19.5978706" />
+        <point lat="48.9344022" lon="19.5989006" />
+        <point lat="48.9344586" lon="19.5963900" />
+      </polygon>
+    </slope>
+    <slope id="slalomak" name="Slalomák" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9686861" lon="19.5935308" />
+        <point lat="48.9690947" lon="19.5921897" />
+        <point lat="48.9659181" lon="19.5903122" />
+        <point lat="48.9661436" lon="19.5920717" />
+      </polygon>
+    </slope>
+    <slope id="zalomena" name="Zalomená" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9708883" lon="19.5954264" />
+        <point lat="48.9696933" lon="19.5934450" />
+        <point lat="48.9692214" lon="19.5938956" />
+        <point lat="48.9705125" lon="19.5959161" />
+      </polygon>
+    </slope>
+    <slope id="jeleni-grun" name="Jelení Grúň" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9679008" lon="19.5879411" />
+        <point lat="48.9711758" lon="19.5919753" />
+        <point lat="48.9706828" lon="19.5927475" />
+        <point lat="48.9675133" lon="19.5890569" />
+      </polygon>
+    </slope>
+    <slope id="otupne" name="Otupné" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9642100" lon="19.5791006" />
+        <point lat="48.9645692" lon="19.5798944" />
+        <point lat="48.9620264" lon="19.5816111" />
+        <point lat="48.9615686" lon="19.5806025" />
+      </polygon>
+    </slope>
+    <slope id="padak" name="Padák" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9607372" lon="19.5751522" />
+        <point lat="48.9604133" lon="19.5759142" />
+        <point lat="48.9617164" lon="19.5770300" />
+        <point lat="48.9619136" lon="19.5760964" />
+      </polygon>
+    </slope>
+    <slope id="vrbicka" name="Vrbická" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9668231" lon="19.5795619" />
+        <point lat="48.9654497" lon="19.5787358" />
+        <point lat="48.9652736" lon="19.5796369" />
+        <point lat="48.9669217" lon="19.5802808" />
+      </polygon>
+    </slope>
+    <slope id="snowparkova" name="Snowparková" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9592825" lon="19.5749164" />
+        <point lat="48.9596594" lon="19.5735858" />
+        <point lat="48.9561231" lon="19.5711611" />
+        <point lat="48.9557181" lon="19.5722986" />
+      </polygon>
+    </slope>
+    <slope id="chaletova" name="Chaletová" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9664322" lon="19.5772875" />
+        <point lat="48.9638825" lon="19.5758389" />
+        <point lat="48.9637697" lon="19.5769656" />
+        <point lat="48.9663336" lon="19.5783172" />
+      </polygon>
+    </slope>
+    <slope id="petry-vlhove" name="Petry Vlhové" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9622236" lon="19.5863317" />
+        <point lat="48.9619278" lon="19.5892125" />
+        <point lat="48.9615228" lon="19.5891319" />
+        <point lat="48.9617306" lon="19.5863856" />
+      </polygon>
+    </slope>
+    <slope id="slnecna" name="Slnečná" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9319331" lon="19.6000933" />
+        <point lat="48.9316969" lon="19.5989561" />
+        <point lat="48.9291383" lon="19.6007369" />
+        <point lat="48.9289339" lon="19.5993422" />
+      </polygon>
+    </slope>
+    <slope id="treninkova" name="Tréninková" detection="Polygon" minDistanceInside="150">
+      <polygon>
+        <point lat="48.9263822" lon="19.6000825" />
+        <point lat="48.9257267" lon="19.6007047" />
+        <point lat="48.9236611" lon="19.5982158" />
+        <point lat="48.9240417" lon="19.5975078" />
+      </polygon>
+    </slope>
+  </slopes>
+</resort>

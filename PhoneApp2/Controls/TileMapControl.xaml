@@ -1,0 +1,21 @@
+﻿<UserControl x:Class="TobikSoft.WPControls.TileMapControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    d:DesignHeight="800" d:DesignWidth="480">
+
+    <Grid x:Name="Viewport" Background="#FFDDDDDD" 
+      SizeChanged="Viewport_SizeChanged"
+      ManipulationDelta="Viewport_ManipulationDelta">
+
+        <Canvas x:Name="MapCanvas" />
+
+        <Rectangle Fill="Transparent" />
+
+        <Ellipse Width="10" Height="10" Fill="Red" 
+             HorizontalAlignment="Center" VerticalAlignment="Center" 
+             IsHitTestVisible="False" Opacity="0.5"/>
+    </Grid>
+</UserControl>

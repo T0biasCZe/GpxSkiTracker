@@ -1,0 +1,50 @@
+﻿# Dokumentace: TileMapControl (GpxSkiTracker)
+
+Vlastní mapová komponenta pro Windows Phone 8.1 Silverlight, optimalizovaná pro vykreslování GPS tras s barevným kódováním podle nadmořské výšky.
+
+## 1. Datové struktury
+
+### `GpsNode` (struct)
+Základní prvek trasy. Navržen jako `struct` pro minimální zátěž paměti (GC).
+- `double Lat, Lon`: Zeměpisné souřadnice.
+- `double Importance`: Priorita bodu (0.0 - 1.0) pro decimační algoritmus.
+- `int ColorArgb`: Barva bodu ve formátu 0xAARRGGBB.
+
+---
+
+## 2. Veřejné funkce (Public API)
+
+### `void SetTrackData(List<GpsNode> points)`
+Hlavní metoda pro nahrání a zobrazení trasy.
+- **Vstup:** Seznam bodů `GpsNode`.
+- **Funkcionalita:** 1. Spustí asynchronní proces indexování (vlákno na pozadí).
+    2. Rozdělí trasu do geografických dlaždic (Spatial Indexing).
+    3. Vyvolá překreslení mapy.
+
+### `void CenterOnGps(double latitude, double longitude, double zoom)`
+Okamžitě vycentruje mapu na zadané souřadnice.
+- **latitude, longitude:** Cílové souřadnice.
+- **zoom:** Úroveň přiblížení (typicky 10.0 - 16.0).
+
+---
+
+## 3. Interní třídy (Součást `TileMapControl.xaml.cs`)
+
+### `GpsTrackIndexer` (static class)
+Zajišťuje prostorové rozdělení dat.
+- **Metoda:** `BuildIndex(List<GpsNode> rawPoints)`
+- **Účel:** Vytvoří `Dictionary<string, TileDataChunk>`, kde klíčem je souřadnice dlaždice. Tím se při pohybu mapou vykreslují jen viditelné části trasy (výrazné zvýšení FPS).
+
+### `TrackRenderer` (static class)
+Zajišťuje bitmapové vykreslování.
+- **Metoda:** `RenderTileOverlay(...)`
+- **Účel:** Generuje průhledný `WriteableBitmap` pro konkrétní dlaždici. Používá knihovnu `WriteableBitmapEx` pro rychlé kreslení čar.
+
+---
+
+## 4. Instalace a závislosti
+
+1. **NuGet:** Do projektu musí být přidán balíček `WriteableBitmapEx`.
+3. **XAML:** Komponenta se vkládá jako standardní UserControl:
+   ```xml
+   <controls:TileMapControl x:Name="MyMapControl" />

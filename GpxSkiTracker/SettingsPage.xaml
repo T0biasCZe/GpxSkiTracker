@@ -1,0 +1,67 @@
+<phone:PhoneApplicationPage
+    x:Class="GpxSkiTracker.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:phone="clr-namespace:Microsoft.Phone.Controls;assembly=Microsoft.Phone"
+    xmlns:shell="clr-namespace:Microsoft.Phone.Shell;assembly=Microsoft.Phone"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    FontFamily="{StaticResource PhoneFontFamilyNormal}"
+    FontSize="{StaticResource PhoneFontSizeNormal}"
+    Foreground="{StaticResource PhoneForegroundBrush}"
+    SupportedOrientations="Portrait" Orientation="Portrait"
+    shell:SystemTray.IsVisible="False">
+
+    <Grid Background="Transparent">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="12,17,0,20">
+            <TextBlock Text="GPX TRACKER" Style="{StaticResource PhoneTextNormalStyle}" Margin="12,0"/>
+            <TextBlock Text="nastavení" Margin="9,-7,0,0" Style="{StaticResource PhoneTextTitle1Style}"/>
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1">
+            <StackPanel Margin="12,0,12,24">
+                <TextBlock Text="Akcelerometr" Style="{StaticResource PhoneTextTitle2Style}" Margin="12,0,12,0"/>
+                <CheckBox x:Name="EnabledBox" Content="Zaznamenávat akcelerometr do souboru" Checked="Option_Changed" Unchecked="Option_Changed"/>
+
+                <!-- ContentControl, not StackPanel: panels have no IsEnabled, a disabled control disables its children. -->
+                <ContentControl x:Name="OptionsPanel" IsTabStop="False" HorizontalContentAlignment="Stretch">
+                    <StackPanel>
+                        <CheckBox x:Name="GyroBox" Content="Logovat i gyroskop (pokud ho telefon má)" Checked="Option_Changed" Unchecked="Option_Changed"/>
+
+                        <TextBlock Text="Vzorkování senzoru" Style="{StaticResource PhoneTextSubtleStyle}" Margin="12,12,12,0"/>
+                        <RadioButton x:Name="Input50Radio" GroupName="Input" Content="50 Hz" Checked="Option_Changed"/>
+                        <RadioButton x:Name="Input25Radio" GroupName="Input" Content="25 Hz" Checked="Option_Changed"/>
+
+                        <TextBlock Text="Ukládaný výstup" Style="{StaticResource PhoneTextSubtleStyle}" Margin="12,12,12,0"/>
+                        <RadioButton x:Name="OutputFullRadio" GroupName="Output" Content="Plná kvalita (každé čtení senzoru)" Checked="Option_Changed"/>
+                        <RadioButton x:Name="Output25Radio" GroupName="Output" Content="25 Hz" Checked="Option_Changed"/>
+                        <RadioButton x:Name="Output125Radio" GroupName="Output" Content="12,5 Hz" Checked="Option_Changed"/>
+                        <RadioButton x:Name="Output625Radio" GroupName="Output" Content="6,25 Hz" Checked="Option_Changed"/>
+
+                        <ContentControl x:Name="FilterPanel" IsTabStop="False" HorizontalContentAlignment="Stretch">
+                            <StackPanel>
+                                <TextBlock Text="Filtr při downsamplingu" Style="{StaticResource PhoneTextSubtleStyle}" Margin="12,12,12,0"/>
+                                <RadioButton x:Name="FilterBoxRadio" GroupName="Filter" Content="Box (průměr bloku)" Checked="Option_Changed"/>
+                                <RadioButton x:Name="FilterTriangularRadio" GroupName="Filter" Content="Triangular (trojúhelníkové vážení)" Checked="Option_Changed"/>
+                                <CheckBox x:Name="StdDevBox" Content="Ukládat i rozptyl (std) každého bloku" Checked="Option_Changed" Unchecked="Option_Changed"/>
+                            </StackPanel>
+                        </ContentControl>
+                    </StackPanel>
+                </ContentControl>
+
+                <TextBlock Text="Ladění" Style="{StaticResource PhoneTextTitle2Style}" Margin="12,24,12,0"/>
+                <CheckBox x:Name="DebugGraphBox" Content="Graf zrychlení dole (posledních 120 s)" Checked="Option_Changed" Unchecked="Option_Changed"/>
+
+                <TextBlock x:Name="SummaryText" Style="{StaticResource PhoneTextAccentStyle}" TextWrapping="Wrap" Margin="12,18,12,0"/>
+                <TextBlock Style="{StaticResource PhoneTextSubtleStyle}" TextWrapping="Wrap" Margin="12,12,12,0"
+                           Text="Změna platí pro nový záznam, rozpracovaný záznam pokračuje s nastavením, se kterým začal. Telefon může rychlost senzoru omezit, skutečná hodnota je v hlavičce souboru."/>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</phone:PhoneApplicationPage>

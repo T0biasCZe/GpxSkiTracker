@@ -1,0 +1,270 @@
+﻿<phone:PhoneApplicationPage
+    x:Class="GpxSkiTracker.MainPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:phone="clr-namespace:Microsoft.Phone.Controls;assembly=Microsoft.Phone"
+    xmlns:shell="clr-namespace:Microsoft.Phone.Shell;assembly=Microsoft.Phone"
+    xmlns:maps="clr-namespace:Microsoft.Phone.Maps.Controls;assembly=Microsoft.Phone.Maps"
+    xmlns:wpcontrols="clr-namespace:TobikSoft.WPControls"
+    xmlns:local="clr-namespace:GpxSkiTracker;assembly=GpxSkiTracker"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    FontFamily="{StaticResource PhoneFontFamilyNormal}"
+    FontSize="{StaticResource PhoneFontSizeNormal}"
+    Foreground="{StaticResource PhoneForegroundBrush}"
+    SupportedOrientations="Portrait"  Orientation="Portrait"
+    shell:SystemTray.IsVisible="False">
+
+    <Grid x:Name="LayoutRoot" Background="Transparent">
+        <phone:Panorama x:Name="MainPanorama" Title="Gpx Tracker" SelectionChanged="MainPanorama_SelectionChanged">
+            <phone:Panorama.Background>
+                <ImageBrush ImageSource="/GpxSkiTracker;component/Assets/PanoramaBackground.png"/>
+            </phone:Panorama.Background>
+
+            <phone:PanoramaItem Header="Nahrávání" Margin="0,-25,0,0" Height="673">
+                <ScrollViewer Margin="0,-25,0,0">
+                    <StackPanel Margin="12,12,12,0">
+                        <Border BorderThickness="1" BorderBrush="{StaticResource PhoneAccentBrush}" Padding="12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Ovládání" Style="{StaticResource PhoneTextTitle3Style}" Margin="0,0,0,12"/>
+                                <TextBlock Margin="0,0,0,8">
+                                    <Run Text="Stav: "/>
+                                    <Run Text="{Binding TrackingStatusText}"/>
+                                </TextBlock>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Start" Click="StartTracking_Click" Margin="0,0,-4,0"/>
+                                    <Button Content="Pause" Click="PauseTracking_Click" Margin="0,0,-4,0"/>
+                                    <Button Content="Stop" Click="StopTracking_Click" Margin="0,0,-4,0"/>
+                                    <Button Content="{Binding WarmupButtonText}" Click="Warmup_Click"/>
+                                </StackPanel>
+                                <TextBlock Text="{Binding WarmupStatusText}" Style="{StaticResource PhoneTextSubtleStyle}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                                <TextBlock Margin="0,6,0,0" Style="{StaticResource PhoneTextSubtleStyle}">
+                                    <Run Text="Poslední analýza: "/>
+                                    <Run Text="{Binding LastAnalysisTimeText}"/>
+                                </TextBlock>
+                                <Button Content="Nastavení…" Click="Settings_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border BorderThickness="1" BorderBrush="{StaticResource PhoneAccentBrush}" Padding="12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Aktuální GPS" Style="{StaticResource PhoneTextTitle3Style}" Margin="0,0,0,12"/>
+                                <TextBlock Margin="0,0,0,6">
+                                    <Run Text="Lat: "/>
+                                    <Run Text="{Binding CurrentLatitudeText}"/>
+                                </TextBlock>
+                                <TextBlock Margin="0,0,0,6">
+                                    <Run Text="Lon: "/>
+                                    <Run Text="{Binding CurrentLongitudeText}"/>
+                                </TextBlock>
+                                <TextBlock Margin="0,0,0,6">
+                                    <Run Text="Nadmořská výška: "/>
+                                    <Run Text="{Binding CurrentAltitudeText}"/>
+                                </TextBlock>
+                                <TextBlock Margin="0,0,0,6">
+                                    <Run Text="GPS accuracy: "/>
+                                    <Run Text="{Binding CurrentAccuracyText}"/>
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
+
+                        <Border BorderThickness="1" BorderBrush="{StaticResource PhoneAccentBrush}" Padding="12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Stav záznamu" Style="{StaticResource PhoneTextTitle3Style}" Margin="0,0,0,12"/>
+                                <TextBlock Margin="0,0,0,6">
+                                    <Run Text="Počet bodů: "/>
+                                    <Run Text="{Binding SampleCountText}"/>
+                                </TextBlock>
+                                <TextBlock Margin="0,0,0,6">
+                                    <Run Text="Poslední bod UTC: "/>
+                                    <Run Text="{Binding LastSampleUtcText}"/>
+                                </TextBlock>
+                                <TextBlock Margin="0,0,0,6">
+                                    <Run Text="Timezone (min): "/>
+                                    <Run Text="{Binding LastSampleTimezoneMinutesText}"/>
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
+
+                        <Border BorderThickness="1" BorderBrush="{StaticResource PhoneAccentBrush}" Padding="12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Výškový graf (08:30–16:30)" Style="{StaticResource PhoneTextTitle3Style}" Margin="0,0,0,10"/>
+                                <Button Content="Vykreslit" Click="RenderAltitudeGraph_Click" Margin="0,0,0,10"/>
+                                <TextBlock x:Name="AltitudeGraphInfoText" Text="Graf se vykreslí ručně po kliknutí." Style="{StaticResource PhoneTextSubtleStyle}" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                                <Border Background="White" BorderBrush="Gray" BorderThickness="1" Padding="6">
+                                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                        <Canvas x:Name="AltitudeGraphCanvas" Width="540" Height="220" Background="White" />
+                                    </ScrollViewer>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Debug graph of the last 120 s of acceleration (X red, Y green, Z blue); shown while enabled in Nastavení and the sensor runs. -->
+                        <Border x:Name="AccelGraphPanel" Visibility="Collapsed" BorderThickness="1" BorderBrush="{StaticResource PhoneAccentBrush}" Padding="12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,8">
+                                    <TextBlock Text="Akcelerometr (120 s)" Style="{StaticResource PhoneTextTitle3Style}"/>
+                                    <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <Run Text="X " Foreground="#FF4040"/><Run Text="Y " Foreground="#40E040"/><Run Text="Z" Foreground="#5080FF"/>
+                                    </TextBlock>
+                                </Grid>
+                                <Grid x:Name="AccelGraphHost" Height="140" Background="#101010" SizeChanged="AccelGraphHost_SizeChanged">
+                                    <Image x:Name="AccelGraphImage" Stretch="Fill">
+                                        <Image.RenderTransform>
+                                            <TranslateTransform x:Name="AccelGraphShift"/>
+                                        </Image.RenderTransform>
+                                    </Image>
+                                </Grid>
+                                <TextBlock x:Name="AccelGraphScaleText" Style="{StaticResource PhoneTextSubtleStyle}" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </phone:PanoramaItem>
+
+            <phone:PanoramaItem x:Name="MapPanoramaItem" Header="mapa"  Margin="0,-25,0,0">
+                <Grid Margin="0,-40,-24,0" Loaded="SectionsMap_Loaded">
+                    <Grid x:Name="SectionsMapContainer" />
+                </Grid>
+            </phone:PanoramaItem>
+
+            <phone:PanoramaItem x:Name="JizdyPanoramaItem" Header="jízdy"  Margin="0,-25,0,0">
+                <Grid Margin="0,-60,-24,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Text="Sekce" Style="{StaticResource PhoneTextTitle3Style}" Margin="12,12,12,6" FontSize="17"/>
+
+                    <ScrollViewer Grid.Row="1" Margin="12,0,12,8" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <Border BorderThickness="1" BorderBrush="{StaticResource PhoneAccentBrush}" Padding="12" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="Informace o sessionu" Style="{StaticResource PhoneTextTitle3Style}" Margin="0,0,0,8" FontSize="15"/>
+                                    <TextBlock Margin="0,0,0,4">
+                                        <Run Text="Km: "/>
+                                        <Run Text="{Binding SessionDistanceText}"/>
+                                    </TextBlock>
+                                    <TextBlock Margin="0,0,0,4">
+                                        <Run Text="Čas: "/>
+                                        <Run Text="{Binding SessionDurationText}"/>
+                                    </TextBlock>
+                                    <TextBlock Margin="0,0,0,4">
+                                        <Run Text="Jízdy nahoru: "/>
+                                        <Run Text="{Binding SessionUphillCountText}"/>
+                                    </TextBlock>
+                                    <TextBlock Margin="0,0,0,0">
+                                        <Run Text="Jízdy dolů: "/>
+                                        <Run Text="{Binding SessionDownhillCountText}"/>
+                                    </TextBlock>
+                                </StackPanel>
+                            </Border>
+
+                            <Border BorderThickness="1" BorderBrush="{StaticResource PhoneAccentBrush}" Padding="12" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="Aktualizace analýzy" Style="{StaticResource PhoneTextTitle3Style}" Margin="0,0,0,8" FontSize="15"/>
+                                    <TextBlock Text="{Binding ArchivedTrackAnalysisStatusText}" Style="{StaticResource PhoneTextSubtleStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                    <ProgressBar Minimum="0"
+                                                 Maximum="100"
+                                                 Value="{Binding ArchivedTrackAnalysisProgressValue}"
+                                                 Visibility="{Binding ArchivedTrackAnalysisProgressVisibility}"
+                                                 Margin="0,0,0,6"/>
+                                    <TextBlock Text="{Binding ArchivedTrackAnalysisProgressText}"
+                                               Visibility="{Binding ArchivedTrackAnalysisProgressVisibility}"
+                                               Style="{StaticResource PhoneTextSubtleStyle}"
+                                               TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Text="{Binding SelectedMapSectionRangeText}" TextWrapping="Wrap" Margin="0,0,0,-6" FontSize="11"/>
+                            <ListBox x:Name="MapSectionsList"
+                                     ItemsSource="{Binding AnalysisRideItems}"
+                                     Loaded="MapSectionsList_Loaded"
+                                     SelectionChanged="MapSectionsList_SelectionChanged"
+                                     ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     Margin="0,0,0,0">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                        <Setter Property="Padding" Value="0"/>
+                                        <Setter Property="Margin" Value="0"/>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderThickness="0,0,0,1" BorderBrush="{StaticResource PhoneAccentBrush}" Padding="0,0,0,8" Margin="0,0,0,8" HorizontalAlignment="Stretch">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Image Source="{Binding IconSource}" Width="45" Height="45" Margin="0,2,10,0" Stretch="Uniform"/>
+                                                <StackPanel>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding TypeText}" Style="{StaticResource PhoneTextLargeStyle}" FontSize="20"/>
+                                                        <TextBlock Text="{Binding DurationText}" Style="{StaticResource PhoneTextSubtleStyle}" FontSize="17" Margin="8,2,0,0"/>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding TargetText}" Visibility="{Binding TargetTextVisibility}" Style="{StaticResource PhoneTextSubtleStyle}" TextWrapping="Wrap" FontSize="18"/>
+                                                    <TextBlock Text="{Binding ViaText}" Visibility="{Binding ViaTextVisibility}" Style="{StaticResource PhoneTextSubtleStyle}" TextWrapping="Wrap" FontSize="18"/>
+                                                    <TextBlock Text="{Binding LiftText}" Visibility="{Binding LiftTextVisibility}" Style="{StaticResource PhoneTextSubtleStyle}" TextWrapping="Wrap" FontSize="18"/>
+                                                    <TextBlock Text="{Binding LiftRouteText}" Visibility="{Binding LiftRouteTextVisibility}" Style="{StaticResource PhoneTextSubtleStyle}" TextWrapping="Wrap" FontSize="18"/>
+                                                    <TextBlock Text="{Binding SummaryText}" Style="{StaticResource PhoneTextSubtleStyle}" TextWrapping="Wrap" FontSize="18"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <Grid x:Name="JizdyMapContainer" Grid.Row="2" />
+                </Grid>
+            </phone:PanoramaItem>
+            
+            <phone:PanoramaItem Header="archiv" Margin="0,-25,0,0">
+                <Grid Margin="0">
+                    <phone:LongListSelector ItemsSource="{Binding ArchivedTracks}" SelectionChanged="ArchivedTracks_SelectionChanged" Margin="0,0,-22,0">
+                        <phone:LongListSelector.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal" Margin="12,8,12,8" Hold="ArchivedTrack_Hold">
+                                    <Image Source="{Binding DisplayImagePath}" Width="64" Height="64" Margin="0,0,12,0" Stretch="UniformToFill"/>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding DateText}" Style="{StaticResource PhoneTextLargeStyle}"/>
+                                        <TextBlock Text="{Binding Label}" Visibility="{Binding LabelVisibility}" Foreground="{StaticResource PhoneAccentBrush}" TextWrapping="Wrap" Width="330"/>
+                                        <TextBlock Text="{Binding DurationText}" Style="{StaticResource PhoneTextSubtleStyle}"/>
+                                        <TextBlock Text="{Binding PointsText}" Style="{StaticResource PhoneTextSubtleStyle}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </DataTemplate>
+                        </phone:LongListSelector.ItemTemplate>
+                    </phone:LongListSelector>
+                </Grid>
+            </phone:PanoramaItem>
+        </phone:Panorama>
+
+        <Grid x:Name="ArchiveActionsOverlay" Visibility="Collapsed" Background="#CC000000">
+            <Border Background="{StaticResource PhoneChromeBrush}" BorderBrush="{StaticResource PhoneAccentBrush}" BorderThickness="1" Margin="24,80,24,0" Padding="12" VerticalAlignment="Top">
+                <StackPanel>
+                    <TextBlock x:Name="ArchiveActionsTitle" Style="{StaticResource PhoneTextTitle3Style}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+
+                    <StackPanel x:Name="ArchiveMenuPanel">
+                        <Button Content="Popisek…" Click="ArchiveEditLabel_Click"/>
+                        <Button Content="Export XML" Click="ArchiveExportXml_Click"/>
+                        <Button Content="Export GPX" Click="ArchiveExportGpx_Click"/>
+                        <Button Content="Export XML + GPX" Click="ArchiveExportBoth_Click"/>
+                        <Button x:Name="ArchiveExportAccelButton" Content="Export akcelerometr" Click="ArchiveExportAccel_Click"/>
+                    </StackPanel>
+
+                    <StackPanel x:Name="ArchiveLabelPanel" Visibility="Collapsed">
+                        <TextBox x:Name="ArchiveLabelBox" MaxLength="120" TextWrapping="Wrap" AcceptsReturn="False"/>
+                        <Button Content="Uložit popisek" Click="ArchiveLabelSave_Click"/>
+                    </StackPanel>
+
+                    <TextBlock x:Name="ArchiveActionsStatus" Style="{StaticResource PhoneTextSubtleStyle}" TextWrapping="Wrap" Margin="12,6,12,6"/>
+                    <Button x:Name="ArchiveActionsClose" Content="Zavřít" Click="ArchiveActionsClose_Click"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</phone:PhoneApplicationPage>

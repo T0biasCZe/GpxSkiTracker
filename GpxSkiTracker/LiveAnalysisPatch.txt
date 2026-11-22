@@ -1,0 +1,159 @@
+// Add these after the field declarations (around line 54):
+        private DispatcherTimer liveAutoAnalysisTimer;
+        private const int LiveAutoAnalysisIntervalSeconds = 60;
+
+// Add these method calls in the methods:
+
+// In StartTracking() - after SaveState():
+            StartLiveAutoAnalysis();
+
+// In StopTracking() - after SaveState():
+            StopLiveAutoAnalysis();
+
+// In StopTrackingAndArchiveCurrentSession() - first thing:
+            StopLiveAutoAnalysis();
+
+// Add these new methods before the closing brace of MainViewModel class:
+
+        private void StartLiveAutoAnalysis()
+        {
+            if (TrackingStatus != TrackingSessionStatus.Running)
+                return;
+
+            if (liveAutoAnalysisTimer != null)
+                return;
+
+            liveAutoAnalysisTimer = new DispatcherTimer();
+            liveAutoAnalysisTimer.Interval = TimeSpan.FromSeconds(LiveAutoAnalysisIntervalSeconds);
+            liveAutoAnalysisTimer.Tick += async (s, e) =>
+            {
+                await AnalyzeLiveSessionIncrementalAsync();
+            };
+            liveAutoAnalysisTimer.Start();
+        }
+
+        private void StopLiveAutoAnalysis()
+        {
+            if (liveAutoAnalysisTimer != null)
+            {
+                liveAutoAnalysisTimer.Stop();
+                liveAutoAnalysisTimer = null;
+            }
+        }
+
+        private async Task AnalyzeLiveSessionIncrementalAsync()
+        {
+            if (!IsDeviceAwake())
+                return;
+
+            if (Samples.Count < 1)
+                return;
+
+            // Determine where to start analyzing from
+            int startIdx = 0;
+            if (ArchivedTrackAnalysisSections.Count > 0)
+            {
+                var lastSection = ArchivedTrackAnalysisSections[ArchivedTrackAnalysisSections.Count - 1];
+                startIdx = lastSection.EndPointIndex + 1;
+            }
+
+            if (startIdx >= Samples.Count)
+                return; // No new data to analyze
+
+            // Extract chunk from startIdx to current end
+            var chunk = Samples.Skip(startIdx).ToList();
+            if (chunk.Count < 2)
+                return;
+
+            // Analyze the chunk
+            var options = new AnalysisOptions
+            {
+                Resort = loadedResort,
+                DisplayEndMinutes = DisplayEndMinutes,
+                StartPointIndex = startIdx
+            };
+
+            var progress = new SkiRunAnalysisProgress();
+            var result = await Task.Run(() =>
+                skiRunAnalyzer.Analyze(chunk, options, progress));
+
+            if (result == null || result.Sections == null || result.Sections.Count == 0)
+                return;
+
+            // Merge new sections with existing
+            var merged = MergeIncrementalSections(
+                ArchivedTrackAnalysisSections.ToList(),
+                result.Sections.ToList());
+
+            // Update UI on dispatcher
+            dispatcher.BeginInvoke(() =>
+            {
+                ArchivedTrackAnalysisSections.Clear();
+                foreach (var section in merged)
+                {
+                    ArchivedTrackAnalysisSections.Add(section);
+                }
+
+                // Refresh UI
+                AnalyzedTrackPoints = result.TrackPoints;
+                if (SelectedMapSection != null)
+                {
+                    RenderSelectedSectionOnMap();
+                }
+            });
+        }
+
+        private bool IsDeviceAwake()
+        {
+            try
+            {
+                // Check if device screen is on using SystemInformation
+                return Microsoft.Phone.Info.SystemInformation.IsDevicePowerOn;
+            }
+            catch
+            {
+                // If check fails, assume device is awake (be conservative)
+                return true;
+            }
+        }
+
+        private List<SkiSection> MergeIncrementalSections(
+            List<SkiSection> existing,
+            List<SkiSection> newSections)
+        {
+            if (newSections == null || newSections.Count == 0)
+                return existing;
+
+            if (existing == null || existing.Count == 0)
+                return newSections;
+
+            // Check for boundary overlap: if last existing section and first new section
+            // have overlapping time ranges, remove overlaps
+            var lastExisting = existing[existing.Count - 1];
+            var firstNew = newSections[0];
+
+            // If there's an overlap, trim the overlap from existing sections
+            if (lastExisting.EndUtc > firstNew.StartUtc)
+            {
+                // Find where overlap starts and remove sections that are entirely within overlap
+                // or trim the last section
+                int mergeIdx = existing.Count - 1;
+                while (mergeIdx >= 0 && existing[mergeIdx].StartUtc >= firstNew.StartUtc)
+                {
+                    mergeIdx--;
+                }
+                // Keep up to mergeIdx+1
+                existing = existing.Take(mergeIdx + 1).ToList();
+            }
+
+            // Combine
+            existing.AddRange(newSections);
+            return existing;
+        }
+
+        // Callback for when map sections are selected (called from MainPage.xaml.cs)
+        public void RenderSelectedSectionOnMap()
+        {
+            // This will be called from MainPage.xaml.cs to trigger UI refresh
+            NotifyPropertyChanged("SelectedMapSection");
+        }

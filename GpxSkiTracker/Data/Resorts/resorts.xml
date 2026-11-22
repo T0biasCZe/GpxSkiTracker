@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resorts>
+  <resort id="jasna" name="Jasná" file="jasna.xml" />
+</resorts>

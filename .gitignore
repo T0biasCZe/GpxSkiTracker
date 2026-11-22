@@ -1,0 +1,26 @@
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.VC.db
+*.VC.opendb
+*.ipch
+
+# Build output
+[Bb]in/
+[Oo]bj/
+ARM/
+x86/
+Debug/
+Release/
+AppPackages/
+*.xap
+*.appx
+*.pdb
+
+# NuGet packages (restore them)
+packages/
+
+# Third-party app used only for analysis (do not commit)
+*.xapk
+*.apk

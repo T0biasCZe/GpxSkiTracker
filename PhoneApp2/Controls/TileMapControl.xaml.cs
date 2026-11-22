@@ -1,0 +1,493 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.IsolatedStorage;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Windows.Web.Http;
+using System.Diagnostics;
+using System.Runtime.InteropServices.WindowsRuntime;
+
+namespace TobikSoft.WPControls
+{
+    #region --- 1. DATOVÉ MODELY ---
+
+    // Struct je paměťově nejšetrnější (nehlídá to Garbage Collector)
+    public struct GpsNode
+    {
+        public double Lat;
+        public double Lon;
+        public double Importance; // 0.0 až 1.0 (čím víc, tím víc vydrží při oddálení)
+        public int ColorArgb;     // 32-bit barva (např. unchecked((int)0xFFFF0000) pro červenou)
+    }
+
+    public class TrackSegment
+    {
+        public int ColorArgb;
+        public List<GpsNode> Nodes = new List<GpsNode>();
+    }
+
+    public class TileDataChunk
+    {
+        public List<TrackSegment> Segments = new List<TrackSegment>();
+    }
+
+    public class TileMeta
+    {
+        public string Key { get; set; }
+        public int UsageCount { get; set; }
+        public DateTime LastUsed { get; set; }
+    }
+
+    #endregion
+
+    #region --- 2. ZPRACOVATEL DAT (Indexer) ---
+
+    public static class GpsTrackIndexer
+    {
+        public const int IndexZoom = 14; // Základní zoom level pro rozdělení (chunknutí) trasy
+
+        public static Dictionary<string, TileDataChunk> BuildIndex(List<GpsNode> rawPoints)
+        {
+            Dictionary<string, TileDataChunk> index = new Dictionary<string, TileDataChunk>();
+            if (rawPoints == null || rawPoints.Count < 2) return index;
+
+            string lastKey = "";
+            int lastColor = rawPoints[0].ColorArgb;
+            List<GpsNode> currentSegmentNodes = new List<GpsNode>();
+
+            foreach (GpsNode node in rawPoints)
+            {
+                // Zjistíme, do které dlaždice na Zoom 14 tento bod patří
+                double n = Math.Pow(2, IndexZoom);
+                int x = (int)((node.Lon + 180.0) / 360.0 * n);
+                int y = (int)((1.0 - Math.Log(Math.Tan(node.Lat * Math.PI / 180.0) + 1.0 / Math.Cos(node.Lat * Math.PI / 180.0)) / Math.PI) / 2.0 * n);
+                string currentKey = string.Format("{0}_{1}_{2}", IndexZoom, x, y);
+
+                // Musíme rozdělit segment pokud přejedeme do jiné dlaždice, NEBO pokud se změní barva!
+                if ((currentKey != lastKey || node.ColorArgb != lastColor) && currentSegmentNodes.Count > 0)
+                {
+                    AddToIndex(index, lastKey, currentSegmentNodes, lastColor);
+
+                    // Plynulé navázání: Poslední bod starého segmentu bude prvním bodem nového segmentu
+                    GpsNode overlap = currentSegmentNodes[currentSegmentNodes.Count - 1];
+                    currentSegmentNodes = new List<GpsNode>();
+                    currentSegmentNodes.Add(overlap);
+                }
+
+                currentSegmentNodes.Add(node);
+                lastKey = currentKey;
+                lastColor = node.ColorArgb;
+            }
+
+            if (currentSegmentNodes.Count > 0)
+            {
+                AddToIndex(index, lastKey, currentSegmentNodes, lastColor);
+            }
+
+            return index;
+        }
+
+        private static void AddToIndex(Dictionary<string, TileDataChunk> index, string key, List<GpsNode> nodes, int color)
+        {
+            if (string.IsNullOrEmpty(key)) return;
+
+            if (!index.ContainsKey(key))
+            {
+                index[key] = new TileDataChunk();
+            }
+
+            TrackSegment segment = new TrackSegment();
+            segment.ColorArgb = color;
+            segment.Nodes.AddRange(nodes);
+
+            index[key].Segments.Add(segment);
+        }
+    }
+
+    #endregion
+
+    #region --- 3. KRESLIČ (Renderer) ---
+
+    public static class TrackRenderer
+    {
+        public static WriteableBitmap RenderTileOverlay(int targetZ, int targetX, int targetY, Dictionary<string, TileDataChunk> index)
+        {
+            // Vytvoříme prázdnou průhlednou bitmapu pro danou dlaždici
+            WriteableBitmap wb = new WriteableBitmap(256, 256);
+            bool hasDrawnAnything = false;
+
+            // Zjistíme práh viditelnosti. Čím menší zoom (dál), tím víc bodů ignorujeme
+            double importanceThreshold = Math.Max(0, (15 - targetZ) * 0.1);
+
+            // Najdeme všechny chuncky z Indexu (Z14), které se promítají do naší aktuální dlaždice
+            List<string> chunkKeys = GetOverlappingIndexKeys(targetZ, targetX, targetY);
+
+            foreach (string key in chunkKeys)
+            {
+                if (index.ContainsKey(key))
+                {
+                    TileDataChunk chunk = index[key];
+
+                    foreach (TrackSegment segment in chunk.Segments)
+                    {
+                        List<int> pixelPoints = new List<int>();
+
+                        foreach (GpsNode node in segment.Nodes)
+                        {
+                            // Filtrace nedůležitých bodů pro oddálené pohledy (aby se to netrhalo a neslilo)
+                            if (node.Importance >= importanceThreshold || node.Importance == 1.0)
+                            {
+                                // Převod GPS na lokální X,Y pixel (0-255) uvnitř TÉTO vykreslované dlaždice
+                                double n = Math.Pow(2, targetZ);
+                                double globalPxX = ((node.Lon + 180.0) / 360.0) * n * 256.0;
+                                double globalPxY = ((1.0 - Math.Log(Math.Tan(node.Lat * Math.PI / 180.0) + 1.0 / Math.Cos(node.Lat * Math.PI / 180.0)) / Math.PI) / 2.0) * n * 256.0;
+
+                                int localX = (int)(globalPxX - (targetX * 256));
+                                int localY = (int)(globalPxY - (targetY * 256));
+
+                                pixelPoints.Add(localX);
+                                pixelPoints.Add(localY);
+                            }
+                        }
+
+                        // Vykreslíme jen čáru, která má aspoň začátek a konec (4 inty = X1,Y1, X2,Y2)
+                        if (pixelPoints.Count >= 4)
+                        {
+                            Color lineColor = Color.FromArgb(
+                                (byte)(segment.ColorArgb >> 24),
+                                (byte)(segment.ColorArgb >> 16),
+                                (byte)(segment.ColorArgb >> 8),
+                                (byte)(segment.ColorArgb));
+
+                            // ZDE JE POTŘEBA WriteableBitmapEx (Nakreslí celou souvislou čáru jedním vrzem)
+                            wb.DrawPolyline(pixelPoints.ToArray(), lineColor);
+                            hasDrawnAnything = true;
+                        }
+                    }
+                }
+            }
+
+            return hasDrawnAnything ? wb : null; // Pokud tam nic není, vrátíme null, ať ušetříme RAM
+        }
+
+        private static List<string> GetOverlappingIndexKeys(int z, int x, int y)
+        {
+            List<string> keys = new List<string>();
+            int iZoom = GpsTrackIndexer.IndexZoom;
+
+            if (z == iZoom)
+            {
+                keys.Add(string.Format("{0}_{1}_{2}", iZoom, x, y));
+            }
+            else if (z < iZoom)
+            {
+                // Dlaždice je oddálená (obsahuje uvnitř sebe více menších Z14 dlaždic)
+                int diff = iZoom - z;
+                int mult = 1 << diff; // 2 na druhou (bit shift je rychlejší)
+                int startX = x * mult;
+                int startY = y * mult;
+
+                for (int i = 0; i < mult; i++)
+                    for (int j = 0; j < mult; j++)
+                        keys.Add(string.Format("{0}_{1}_{2}", iZoom, startX + i, startY + j));
+            }
+            else
+            {
+                // Dlaždice je přiblížená (je jen výřezem jedné Z14 dlaždice)
+                int diff = z - iZoom;
+                int div = 1 << diff;
+                keys.Add(string.Format("{0}_{1}_{2}", iZoom, x / div, y / div));
+            }
+            return keys;
+        }
+    }
+
+    #endregion
+
+    #region --- 4. HLAVNÍ MAPOVÝ CONTROL ---
+
+    public partial class TileMapControl : UserControl
+    {
+        private const int TileSize = 256;
+        private const int MaxDiskTiles = 200;
+        private const string CacheFolder = "MapCache";
+
+        // UI Slovníky
+        private Dictionary<string, Image> _activeTiles = new Dictionary<string, Image>();
+        private Dictionary<string, Image> _activeOverlays = new Dictionary<string, Image>();
+
+        // Cache z disku
+        private Dictionary<string, TileMeta> _tileCatalog;
+
+        // Trasa z GPS
+        private Dictionary<string, TileDataChunk> _trackIndex;
+        private bool _hasTrackData = false;
+
+        private double _mapCenterX;
+        private double _mapCenterY;
+        private double _zoomLevel = 12.0;
+
+        private static readonly HttpClient _httpClient = new HttpClient();
+
+        public TileMapControl()
+        {
+            InitializeComponent();
+            LoadCatalog();
+
+            _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("WP8AppMapControl/1.0");
+
+            this.Loaded += (s, e) => { UpdateTiles(); };
+        }
+
+        // --- PUBLIC METODA PRO PŘÍJEM DAT ZVENČÍ ---
+        public void SetTrackData(List<GpsNode> points)
+        {
+            // Předáme data Indexeru, který je asynchronně "rozžvýká"
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                var index = GpsTrackIndexer.BuildIndex(points);
+
+                // Aktualizujeme UI vlákno
+                Dispatcher.BeginInvoke(() =>
+                {
+                    _trackIndex = index;
+                    _hasTrackData = true;
+                    
+                    UpdateTiles();
+                });
+            });
+        }
+
+        public void CenterOnGps(double latitude, double longitude, double zoom)
+        {
+            double x = (longitude + 180.0) / 360.0;
+            double sinLatitude = Math.Sin(latitude * Math.PI / 180.0);
+            double y = 0.5 - Math.Log((1.0 + sinLatitude) / (1.0 - sinLatitude)) / (4.0 * Math.PI);
+
+            _mapCenterX = x;
+            _mapCenterY = y;
+            _zoomLevel = zoom;
+            UpdateTiles();
+        }
+
+        private void LoadCatalog()
+        {
+            Dictionary<string, TileMeta> savedCatalog = null;
+            if (IsolatedStorageSettings.ApplicationSettings.TryGetValue("TileCatalog", out savedCatalog))
+                _tileCatalog = savedCatalog;
+            else
+                _tileCatalog = new Dictionary<string, TileMeta>();
+        }
+
+        private void UpdateTiles()
+        {
+            if (Viewport.ActualWidth == 0 || Viewport.ActualHeight == 0) return;
+
+            int z = (int)Math.Floor(_zoomLevel);
+            double mapSizeAtIntZoom = TileSize * Math.Pow(2, z);
+            double scale = Math.Pow(2, _zoomLevel - z);
+
+            double viewWidth = Viewport.ActualWidth / scale;
+            double viewHeight = Viewport.ActualHeight / scale;
+            double centerPx = _mapCenterX * mapSizeAtIntZoom;
+            double centerPy = _mapCenterY * mapSizeAtIntZoom;
+            double startX = centerPx - (viewWidth / 2);
+            double startY = centerPy - (viewHeight / 2);
+
+            int startTileX = (int)Math.Floor(startX / TileSize);
+            int startTileY = (int)Math.Floor(startY / TileSize);
+            int endTileX = (int)Math.Floor((startX + viewWidth) / TileSize);
+            int endTileY = (int)Math.Floor((startY + viewHeight) / TileSize);
+
+            int maxTiles = (int)Math.Pow(2, z);
+            List<string> visibleTileKeys = new List<string>();
+
+            MapCanvas.RenderTransform = new ScaleTransform { ScaleX = scale, ScaleY = scale };
+
+            for (int x = startTileX; x <= endTileX; x++)
+            {
+                for (int y = startTileY; y <= endTileY; y++)
+                {
+                    int wrappedX = (x % maxTiles + maxTiles) % maxTiles;
+                    if (y < 0 || y >= maxTiles) continue;
+
+                    string tileKey = string.Format("{0}_{1}_{2}", z, wrappedX, y);
+                    visibleTileKeys.Add(tileKey);
+
+                    // 1. Řešení Mapy v pozadí
+                    if (!_activeTiles.ContainsKey(tileKey))
+                        LoadTile(wrappedX, y, z, x, y, startX, startY);
+                    else
+                    {
+                        Canvas.SetLeft(_activeTiles[tileKey], (x * TileSize) - startX);
+                        Canvas.SetTop(_activeTiles[tileKey], (y * TileSize) - startY);
+                    }
+
+                    // 2. Řešení Overlaye (Vykreslení tratě)
+                    if (_hasTrackData)
+                    {
+                        if (!_activeOverlays.ContainsKey(tileKey))
+                        {
+                            // Řekneme Rendererovi, ať zkusí nakreslit obrázek pro tuto dlaždici
+                            WriteableBitmap overlayImg = TrackRenderer.RenderTileOverlay(z, wrappedX, y, _trackIndex);
+                            if (overlayImg != null)
+                            {
+                                Image img = new Image { Width = TileSize, Height = TileSize, Source = overlayImg };
+                                Canvas.SetLeft(img, (x * TileSize) - startX);
+                                Canvas.SetTop(img, (y * TileSize) - startY);
+
+                                Canvas.SetZIndex(img, 10);
+
+                                MapCanvas.Children.Add(img);
+                                _activeOverlays[tileKey] = img;
+                            }
+                        }
+                        else
+                        {
+                            // Jen posuneme už existující průhledný overlay s čarou
+                            Canvas.SetLeft(_activeOverlays[tileKey], (x * TileSize) - startX);
+                            Canvas.SetTop(_activeOverlays[tileKey], (y * TileSize) - startY);
+                        }
+                    }
+                }
+            }
+
+            // Uklízení starých map
+            var keysToRemove = _activeTiles.Keys.Except(visibleTileKeys).ToList();
+            foreach (var key in keysToRemove)
+            {
+                MapCanvas.Children.Remove(_activeTiles[key]);
+                _activeTiles[key].Source = null;
+                _activeTiles.Remove(key);
+            }
+
+            // Uklízení starých overlayů
+            var overlaysToRemove = _activeOverlays.Keys.Except(visibleTileKeys).ToList();
+            foreach (var key in overlaysToRemove)
+            {
+                MapCanvas.Children.Remove(_activeOverlays[key]);
+                _activeOverlays[key].Source = null;
+                _activeOverlays.Remove(key);
+            }
+        }
+
+        private async void LoadTile(int tileX, int tileY, int zoom, int gridX, int gridY, double startX, double startY)
+        {
+            string tileKey = string.Format("{0}_{1}_{2}", zoom, tileX, tileY);
+            if (_activeTiles.ContainsKey(tileKey)) return;
+
+            string fileName = tileKey + ".jpg";
+
+            try
+            {
+                using (var storage = IsolatedStorageFile.GetUserStoreForApplication())
+                {
+                    if (!storage.DirectoryExists(CacheFolder)) storage.CreateDirectory(CacheFolder);
+                    string filePath = System.IO.Path.Combine(CacheFolder, fileName);
+
+                    if (storage.FileExists(filePath))
+                    {
+                        Dispatcher.BeginInvoke(() => { DisplayTile(filePath, tileKey, gridX, gridY, startX, startY); });
+                        return;
+                    }
+
+                    string url = string.Format("https://api.mapy.com/v1/maptiles/winter/256/{0}/{1}/{2}?apikey=N8x01sa6mhLBPpvTxi8BSbfHAuzdNq9LJWKIH8hKkow", zoom, tileX, tileY);
+                    var buffer = await _httpClient.GetBufferAsync(new Uri(url));
+
+                    using (var fileStream = storage.CreateFile(filePath))
+                    {
+                        var data = buffer.ToArray();
+                        fileStream.Write(data, 0, data.Length);
+                    }
+
+                    Dispatcher.BeginInvoke(() => { DisplayTile(filePath, tileKey, gridX, gridY, startX, startY); });
+                }
+            }
+            catch { /* Ignorujeme network errors */ }
+        }
+
+        private void DisplayTile(string filePath, string tileKey, int gridX, int gridY, double startX, double startY)
+        {
+            try
+            {
+                using (var storage = IsolatedStorageFile.GetUserStoreForApplication())
+                {
+                    if (!storage.FileExists(filePath)) return;
+                    using (var stream = storage.OpenFile(filePath, FileMode.Open, FileAccess.Read))
+                    {
+                        BitmapImage bmp = new BitmapImage();
+                        bmp.SetSource(stream);
+
+                        Image img = new Image { Width = TileSize, Height = TileSize, Stretch = Stretch.None, Source = bmp };
+                        Canvas.SetLeft(img, (gridX * TileSize) - startX);
+                        Canvas.SetTop(img, (gridY * TileSize) - startY);
+
+                        // Přidáme MAPU na pozadí (ZIndex 0, aby trať byla vždy NAD mapou)
+                        Canvas.SetZIndex(img, 0);
+
+                        if (!_activeTiles.ContainsKey(tileKey))
+                        {
+                            MapCanvas.Children.Add(img);
+                            _activeTiles[tileKey] = img;
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private void Viewport_ManipulationDelta(object sender, ManipulationDeltaEventArgs e)
+        {
+            double pinchX = e.ManipulationOrigin.X;
+            double pinchY = e.ManipulationOrigin.Y;
+            double currentMapSize = TileSize * Math.Pow(2, _zoomLevel);
+
+            // 1. VÝPOČET SOUŘADNIC POD PRSTY
+            double pinchGeoX = ((_mapCenterX * currentMapSize) - (Viewport.ActualWidth / 2) + pinchX) / currentMapSize;
+            double pinchGeoY = ((_mapCenterY * currentMapSize) - (Viewport.ActualHeight / 2) + pinchY) / currentMapSize;
+
+            // 2. OPRAVA ZOOMU (Kombinace X a Y)
+            // Místo e.DeltaManipulation.Scale.X použijeme průměr nebo maximum, 
+            // aby vertikální pohyb nezpůsoboval glitche.
+            double deltaScale = (e.DeltaManipulation.Scale.X + e.DeltaManipulation.Scale.Y) / 2;
+
+            if (deltaScale > 0 && deltaScale != 1.0)
+            {
+                // Přidáme malý "deadzone" proti třesu rukou
+                if (Math.Abs(deltaScale - 1.0) > 0.001)
+                {
+                    _zoomLevel += Math.Log(deltaScale, 2);
+                    _zoomLevel = Math.Max(1.0, Math.Min(_zoomLevel, 18.0));
+                }
+            }
+
+            double newMapSize = TileSize * Math.Pow(2, _zoomLevel);
+
+            // 3. POSUN
+            pinchX += e.DeltaManipulation.Translation.X;
+            pinchY += e.DeltaManipulation.Translation.Y;
+
+            // 4. ZPĚTNÝ VÝPOČET STŘEDU MAPY
+            _mapCenterX = pinchGeoX - (pinchX - (Viewport.ActualWidth / 2)) / newMapSize;
+            _mapCenterY = pinchGeoY - (pinchY - (Viewport.ActualHeight / 2)) / newMapSize;
+
+            // Omezení, aby mapa nevyjela mimo svět
+            _mapCenterX = Math.Max(0, Math.Min(_mapCenterX, 1.0));
+            _mapCenterY = Math.Max(0, Math.Min(_mapCenterY, 1.0));
+
+            UpdateTiles();
+        }
+
+        private void Viewport_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            UpdateTiles();
+        }
+    }
+
+    #endregion
+}
