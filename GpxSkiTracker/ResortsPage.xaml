@@ -1,0 +1,54 @@
+﻿<phone:PhoneApplicationPage
+    x:Class="GpxSkiTracker.ResortsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:phone="clr-namespace:Microsoft.Phone.Controls;assembly=Microsoft.Phone"
+    xmlns:shell="clr-namespace:Microsoft.Phone.Shell;assembly=Microsoft.Phone"
+    xmlns:ctl="clr-namespace:GpxSkiTracker.Controls"
+    FontFamily="{StaticResource PhoneFontFamilyNormal}"
+    FontSize="{StaticResource PhoneFontSizeNormal}"
+    Foreground="White"
+    SupportedOrientations="Portrait" Orientation="Portrait"
+    shell:SystemTray.IsVisible="True" shell:SystemTray.Opacity="0">
+
+    <!-- Střediska (F7, docs\ui\UI-PLAN.md 3.5): the resorts the app knows; downloaded ones work offline and feed the run analysis. -->
+    <Grid x:Name="LayoutRoot" Background="{StaticResource GstPageBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="24,40,24,8">
+            <TextBlock Text="GPX SKI TRACKER" Style="{StaticResource GstAppTitleText}"/>
+            <TextBlock Text="střediska" Style="{StaticResource GstPageTitleText}"/>
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Margin="24,0,24,8">
+            <TextBox x:Name="SearchBox" InputScope="Search" TextChanged="Search_Changed"/>
+            <TextBlock Text="hledat podle názvu" Style="{StaticResource GstLabelText}" Margin="12,-4,0,6"/>
+            <Button x:Name="NearbyButton" Content="najít střediska v okolí" Style="{StaticResource GstButton}" Height="{StaticResource GstTouchMin}" Click="Nearby_Click"/>
+            <TextBlock x:Name="StatusText" Style="{StaticResource GstLabelText}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
+        </StackPanel>
+
+        <phone:LongListSelector x:Name="List" Grid.Row="2" SelectionChanged="List_SelectionChanged">
+            <phone:LongListSelector.ItemTemplate>
+                <DataTemplate>
+                    <Grid Margin="24,0,24,0" MinHeight="74" Background="Transparent">
+                        <StackPanel VerticalAlignment="Center" Margin="0,6,0,8">
+                            <TextBlock Text="{Binding Name}" FontSize="20" Foreground="{StaticResource GstTextBrush}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding Subtitle}" FontSize="15" Foreground="{StaticResource GstSubtleBrush}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding StatusText}" FontSize="15" Foreground="{StaticResource PhoneAccentBrush}" Visibility="{Binding StatusVisibility}"/>
+                        </StackPanel>
+                    </Grid>
+                </DataTemplate>
+            </phone:LongListSelector.ItemTemplate>
+        </phone:LongListSelector>
+
+        <TextBlock x:Name="EmptyText" Grid.Row="2" Style="{StaticResource GstBodyText}" Margin="24,12,24,0" VerticalAlignment="Top" Visibility="Collapsed"
+                   Text="Zatím žádné středisko. Klepni na „najít střediska v okolí“ (potřebuje polohu a internet). Stažená střediska pak fungují bez internetu."/>
+
+        <ctl:BottomNavBar x:Name="NavBar" Grid.Row="3" Selected="Resorts"/>
+    </Grid>
+</phone:PhoneApplicationPage>

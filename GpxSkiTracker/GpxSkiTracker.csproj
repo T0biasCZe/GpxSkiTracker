@@ -134,6 +134,21 @@
     <Compile Include="Analysis\Models\SkiRunAnalysisResult.cs" />
     <Compile Include="Analysis\Models\SkiSection.cs" />
     <Compile Include="Analysis\Models\SkiSectionType.cs" />
+    <Compile Include="Analysis\Models\SkiSectionKind.cs" />
+    <Compile Include="Analysis\V2\AnalyzerParameters.cs" />
+    <Compile Include="Analysis\V2\ISkiTrackAnalyzer.cs" />
+    <Compile Include="Analysis\V2\PreparedTrack.cs" />
+    <Compile Include="Analysis\V2\TrackPreparer.cs" />
+    <Compile Include="Analysis\V2\DwellDetector.cs" />
+    <Compile Include="Analysis\V2\IncrementalDayAnalyzer.cs" />
+    <Compile Include="Analysis\V2\ActivityScorer.cs" />
+    <Compile Include="Analysis\V2\SectionBuilder.cs" />
+    <Compile Include="Analysis\V2\SkiRunAnalyzerV2.cs" />
+    <Compile Include="Analysis\V2\ResortContext.cs" />
+    <Compile Include="Analysis\V2\ResortContextAdapters.cs" />
+    <Compile Include="Analysis\V2\LiftMatcher.cs" />
+    <Compile Include="Analysis\V2\RunNamer.cs" />
+    <Compile Include="Analysis\AnalysisService.cs" />
     <Compile Include="Analysis\Models\TrackPoint.cs" />
     <Compile Include="Analysis\ResortMetadata\Models\GeoPoint.cs" />
     <Compile Include="Analysis\ResortMetadata\Models\LiftDefinition.cs" />
@@ -154,7 +169,73 @@
     <Compile Include="Controls\TileMapControl.xaml.cs">
       <DependentUpon>TileMapControl.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Controls\BottomNavBar.xaml.cs">
+      <DependentUpon>BottomNavBar.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\ConfirmPopover.cs" />
+    <Compile Include="Controls\GpsSignalBars.xaml.cs">
+      <DependentUpon>GpsSignalBars.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\GpsSignalLevelTracker.cs" />
+    <Compile Include="Controls\ImageComboBox.xaml.cs">
+      <DependentUpon>ImageComboBox.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\HoldToConfirmButton.xaml.cs">
+      <DependentUpon>HoldToConfirmButton.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\ModeSwitch.xaml.cs">
+      <DependentUpon>ModeSwitch.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\StatTile.xaml.cs">
+      <DependentUpon>StatTile.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Analysis\V2\LiveStateDetector.cs" />
+    <Compile Include="Tiles\LiveTileService.cs" />
+    <Compile Include="Tiles\TileContent.cs" />
+    <Compile Include="ViewModels\LiveSessionStats.cs" />
+    <Compile Include="ViewModels\TrackPath.cs" />
+    <Compile Include="ViewModels\RecordingMode.cs" />
     <Compile Include="LocalizedStrings.cs" />
+    <Compile Include="RecordPage.xaml.cs">
+      <DependentUpon>RecordPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\TopLevelNavigation.cs" />
+    <Compile Include="Resorts\SlopesApi.cs" />
+    <Compile Include="Resorts\ResortModels.cs" />
+    <Compile Include="Resorts\ResortInfo.cs" />
+    <Compile Include="Resorts\ResortService.cs" />
+    <Compile Include="Resorts\ResortLayer.cs" />
+    <Compile Include="ResortsPage.xaml.cs">
+      <DependentUpon>ResortsPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="ResortPage.xaml.cs">
+      <DependentUpon>ResortPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="AccountPage.xaml.cs">
+      <DependentUpon>AccountPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Slopes\SlopesClient.cs" />
+    <Compile Include="Slopes\SlopesAccount.cs" />
+    <Compile Include="Slopes\SlopesBeacon.cs" />
+    <Compile Include="Slopes\FriendsLayer.cs" />
+    <Compile Include="Slopes\GzipCodec.cs" />
+    <Compile Include="Slopes\SlopesSync.cs" />
+    <Compile Include="Slopes\SlopesUpload.cs" />
+    <Compile Include="Controls\ToggleRow.cs" />
+    <Compile Include="Controls\SegmentedChoice.cs" />
+    <Compile Include="ViewModels\AppSettings.cs" />
+    <Compile Include="DiaryPage.xaml.cs">
+      <DependentUpon>DiaryPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="DetailPage.xaml.cs">
+      <DependentUpon>DetailPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="FinishPage.xaml.cs">
+      <DependentUpon>FinishPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="MapSpikePage.xaml.cs">
+      <DependentUpon>MapSpikePage.xaml</DependentUpon>
+    </Compile>
     <Compile Include="MapyCzWinterTileSource.cs" />
     <Compile Include="MainPage.xaml.cs">
       <DependentUpon>MainPage.xaml</DependentUpon>
@@ -182,11 +263,71 @@
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </ApplicationDefinition>
+    <Page Include="Styles\Dark.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\BottomNavBar.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\GpsSignalBars.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\HoldToConfirmButton.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\ModeSwitch.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\ImageComboBox.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\StatTile.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="Controls\TileMapControl.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
     <Page Include="MainPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="RecordPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="ResortsPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="ResortPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="AccountPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="DiaryPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="DetailPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="FinishPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="MapSpikePage.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
@@ -216,7 +357,19 @@
     <EmbeddedResource Include="Resources\icons\sedacka.png" />
     <EmbeddedResource Include="Resources\icons\vlek.png" />
     <EmbeddedResource Include="Resources\Mii.png" />
+    <EmbeddedResource Include="Resources\mii_hike_tile.png" />
+    <EmbeddedResource Include="Resources\mii_ski_tile.png" />
     <Resource Include="Assets\PanoramaBackground.png" />
+    <Content Include="Assets\Icons\3d_color.png" />
+    <Content Include="Assets\Icons\3d_gray.png" />
+    <Content Include="Assets\Tiles\LockIcon.png" />
+    <Content Include="Assets\Demo\jasna-2026-04-12.xml" Condition="Exists('Assets\Demo\jasna-2026-04-12.xml')" />
+    <Content Include="Assets\Demo\saalbach-2023-12-19.xml" Condition="Exists('Assets\Demo\saalbach-2023-12-19.xml')" />
+    <Content Include="Assets\Modes\ski.png" />
+    <Content Include="Assets\Modes\skialps.png" />
+    <Content Include="Assets\Modes\hike.png" />
+    <Content Include="Assets\Modes\walk.png" />
+    <Content Include="Assets\Modes\gps.png" />
     <Content Include="Assets\AlignmentGrid.png" />
     <Content Include="Assets\ApplicationIcon.png">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
@@ -259,6 +412,31 @@
       <LastGenOutput>AppResources.Designer.cs</LastGenOutput>
     </EmbeddedResource>
   </ItemGroup>
+  <!-- 3D map from the HikeMapy repository, referenced in place (read-only; only its bin/obj folders are written by the build). ARM only, see docs\ui\UI-PLAN.md. -->
+  <PropertyGroup>
+    <HikeMapyDir>$(MSBuildProjectDirectory)\..\..\HikeMapy\</HikeMapyDir>
+    <SharpDXDir>$(HikeMapyDir)MapyCzWpSilverlight\lib\SharpDX-2.6.3\$(Platform)\</SharpDXDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\HikeMapy\MapyCzWpSilverlight.Native\MapyCzWpSilverlight.Native.vcxproj">
+      <Name>MapyCzWpSilverlight.Native</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\..\HikeMapy\MapyCzWpSilverlight\MapyCzWpSilverlight.csproj">
+      <Name>MapyCzWpSilverlight</Name>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="SharpDX"><HintPath>$(SharpDXDir)SharpDX.dll</HintPath></Reference>
+    <Reference Include="SharpDX.DXGI"><HintPath>$(SharpDXDir)SharpDX.DXGI.dll</HintPath></Reference>
+    <Reference Include="SharpDX.Direct3D11"><HintPath>$(SharpDXDir)SharpDX.Direct3D11.dll</HintPath></Reference>
+    <Reference Include="SharpDX.WP8">
+      <HintPath>$(SharpDXDir)SharpDX.WP8.winmd</HintPath>
+      <Implementation>SharpDX.WP8.dll</Implementation>
+    </Reference>
+    <Content Include="$(SharpDXDir)SharpDX.WP8.winmd"><Link>SharpDX.WP8.winmd</Link></Content>
+    <Content Include="$(SharpDXDir)SharpDX.WP8.dll"><Link>SharpDX.WP8.dll</Link></Content>
+  </ItemGroup>
+  <Import Project="$(HikeMapyDir)MapyCzWpSilverlight\MapyCzWpSilverlight.Assets.targets" />
   <Import Project="$(MSBuildExtensionsPath)\Microsoft\$(TargetFrameworkIdentifier)\$(TargetFrameworkVersion)\Microsoft.$(TargetFrameworkIdentifier).$(TargetFrameworkVersion).Overrides.targets" />
   <Import Project="$(MSBuildExtensionsPath)\Microsoft\$(TargetFrameworkIdentifier)\$(TargetFrameworkVersion)\Microsoft.$(TargetFrameworkIdentifier).CSharp.targets" />
   <!-- To modify your build process, add your task inside one of the targets below and uncomment it.
@@ -269,4 +447,4 @@
   </Target>
   -->
   <ProjectExtensions />
-</Project>
+</Project>

@@ -1,67 +1,105 @@
-<phone:PhoneApplicationPage
+﻿<phone:PhoneApplicationPage
     x:Class="GpxSkiTracker.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:phone="clr-namespace:Microsoft.Phone.Controls;assembly=Microsoft.Phone"
     xmlns:shell="clr-namespace:Microsoft.Phone.Shell;assembly=Microsoft.Phone"
-    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    mc:Ignorable="d"
+    xmlns:ctl="clr-namespace:GpxSkiTracker.Controls"
     FontFamily="{StaticResource PhoneFontFamilyNormal}"
     FontSize="{StaticResource PhoneFontSizeNormal}"
-    Foreground="{StaticResource PhoneForegroundBrush}"
+    Foreground="White"
     SupportedOrientations="Portrait" Orientation="Portrait"
-    shell:SystemTray.IsVisible="False">
+    shell:SystemTray.IsVisible="True" shell:SystemTray.Opacity="0">
 
-    <Grid Background="Transparent">
+    <!-- Nastavení (F8, docs\ui\UI-PLAN.md 3.4): sections with small headings, every row at least 74 DIP, changes apply at once. -->
+    <Grid x:Name="LayoutRoot" Background="{StaticResource GstPageBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0" Margin="12,17,0,20">
-            <TextBlock Text="GPX TRACKER" Style="{StaticResource PhoneTextNormalStyle}" Margin="12,0"/>
-            <TextBlock Text="nastavení" Margin="9,-7,0,0" Style="{StaticResource PhoneTextTitle1Style}"/>
+        <StackPanel Grid.Row="0" Margin="24,40,24,8">
+            <TextBlock Text="GPX SKI TRACKER" Style="{StaticResource GstAppTitleText}"/>
+            <TextBlock Text="nastavení" Style="{StaticResource GstPageTitleText}"/>
         </StackPanel>
 
         <ScrollViewer Grid.Row="1">
-            <StackPanel Margin="12,0,12,24">
-                <TextBlock Text="Akcelerometr" Style="{StaticResource PhoneTextTitle2Style}" Margin="12,0,12,0"/>
-                <CheckBox x:Name="EnabledBox" Content="Zaznamenávat akcelerometr do souboru" Checked="Option_Changed" Unchecked="Option_Changed"/>
+            <StackPanel Margin="24,0,24,24">
 
-                <!-- ContentControl, not StackPanel: panels have no IsEnabled, a disabled control disables its children. -->
-                <ContentControl x:Name="OptionsPanel" IsTabStop="False" HorizontalContentAlignment="Stretch">
-                    <StackPanel>
-                        <CheckBox x:Name="GyroBox" Content="Logovat i gyroskop (pokud ho telefon má)" Checked="Option_Changed" Unchecked="Option_Changed"/>
+                <!-- Slopes account card: opens AccountPage (docs\ui\ACCOUNT-PLAN.md 1) -->
+                <Border x:Name="AccountCard" Background="{StaticResource GstSurfaceBrush}" Padding="14,12" Margin="0,8,0,8" Tap="AccountCard_Tap" MinHeight="74">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Width="44" Height="44" CornerRadius="22" Background="{StaticResource PhoneAccentBrush}" Margin="0,0,14,0" VerticalAlignment="Center">
+                            <TextBlock Text="S" FontSize="24" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="Účet Slopes" Style="{StaticResource GstBodyText}"/>
+                            <TextBlock x:Name="AccountCardText" Style="{StaticResource GstLabelText}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" Text="›" FontSize="32" Foreground="{StaticResource GstSubtleBrush}" VerticalAlignment="Center" Margin="8,0,0,4"/>
+                    </Grid>
+                </Border>
 
-                        <TextBlock Text="Vzorkování senzoru" Style="{StaticResource PhoneTextSubtleStyle}" Margin="12,12,12,0"/>
-                        <RadioButton x:Name="Input50Radio" GroupName="Input" Content="50 Hz" Checked="Option_Changed"/>
-                        <RadioButton x:Name="Input25Radio" GroupName="Input" Content="25 Hz" Checked="Option_Changed"/>
+                <TextBlock Text="ZOBRAZENÍ" Style="{StaticResource GstLabelText}" Margin="0,8,0,6"/>
+                <TextBlock Text="styl mapy" Style="{StaticResource GstBodyText}" Margin="0,0,0,6"/>
+                <ctl:SegmentedChoice x:Name="MapStyleChoice" Options="zimní|turistická" SelectionChanged="MapStyle_Changed"/>
+                <TextBlock Text="Platí pro Domů a Detail dne. Změna se projeví při dalším otevření stránky." Style="{StaticResource GstLabelText}"
+                           TextWrapping="Wrap" Margin="0,6,0,0"/>
 
-                        <TextBlock Text="Ukládaný výstup" Style="{StaticResource PhoneTextSubtleStyle}" Margin="12,12,12,0"/>
-                        <RadioButton x:Name="OutputFullRadio" GroupName="Output" Content="Plná kvalita (každé čtení senzoru)" Checked="Option_Changed"/>
-                        <RadioButton x:Name="Output25Radio" GroupName="Output" Content="25 Hz" Checked="Option_Changed"/>
-                        <RadioButton x:Name="Output125Radio" GroupName="Output" Content="12,5 Hz" Checked="Option_Changed"/>
-                        <RadioButton x:Name="Output625Radio" GroupName="Output" Content="6,25 Hz" Checked="Option_Changed"/>
+                <TextBlock Text="GPS" Style="{StaticResource GstLabelText}" Margin="0,28,0,6"/>
+                <TextBlock Text="jak často ukládat polohu" Style="{StaticResource GstBodyText}" Margin="0,0,0,6"/>
+                <ctl:SegmentedChoice x:Name="GpsIntervalChoice" Options="1 s|2 s|5 s|15 s|60 s" SelectionChanged="GpsInterval_Changed"/>
+                <TextBlock Text="Platí pro turistiku, chůzi a GPS záznam; delší interval šetří baterii (třeba na fotky stačí 15 s). Lyžování a skialpy vždy 1 s. Změna platí pro další záznam." Style="{StaticResource GstLabelText}"
+                           TextWrapping="Wrap" Margin="0,6,0,0"/>
 
-                        <ContentControl x:Name="FilterPanel" IsTabStop="False" HorizontalContentAlignment="Stretch">
-                            <StackPanel>
-                                <TextBlock Text="Filtr při downsamplingu" Style="{StaticResource PhoneTextSubtleStyle}" Margin="12,12,12,0"/>
-                                <RadioButton x:Name="FilterBoxRadio" GroupName="Filter" Content="Box (průměr bloku)" Checked="Option_Changed"/>
-                                <RadioButton x:Name="FilterTriangularRadio" GroupName="Filter" Content="Triangular (trojúhelníkové vážení)" Checked="Option_Changed"/>
-                                <CheckBox x:Name="StdDevBox" Content="Ukládat i rozptyl (std) každého bloku" Checked="Option_Changed" Unchecked="Option_Changed"/>
-                            </StackPanel>
-                        </ContentControl>
+                <TextBlock Text="AKCELEROMETR A GYROSKOP" Style="{StaticResource GstLabelText}" Margin="0,28,0,6"/>
+                <ctl:ToggleRow x:Name="EnabledRow" Title="zaznamenávat akcelerometr" Hint="do souboru u každého záznamu" Toggled="Option_Changed"/>
+
+                <StackPanel x:Name="OptionsPanel">
+                    <ctl:ToggleRow x:Name="GyroRow" Title="logovat i gyroskop" Hint="pokud ho telefon má" Margin="0,6,0,0" Toggled="Option_Changed"/>
+
+                    <TextBlock Text="vzorkování senzoru" Style="{StaticResource GstBodyText}" Margin="0,18,0,6"/>
+                    <ctl:SegmentedChoice x:Name="InputChoice" Options="50 Hz|25 Hz" SelectionChanged="Option_Changed"/>
+
+                    <TextBlock Text="ukládaný výstup" Style="{StaticResource GstBodyText}" Margin="0,18,0,6"/>
+                    <ctl:SegmentedChoice x:Name="OutputChoice" Options="plný|25 Hz|12,5 Hz|6,25 Hz" SelectionChanged="Option_Changed"/>
+                    <TextBlock Text="Plný = každé čtení senzoru." Style="{StaticResource GstLabelText}" Margin="0,6,0,0"/>
+
+                    <StackPanel x:Name="FilterPanel">
+                        <TextBlock Text="filtr při zmenšení frekvence" Style="{StaticResource GstBodyText}" Margin="0,18,0,6"/>
+                        <ctl:SegmentedChoice x:Name="FilterChoice" Options="box (průměr)|trojúhelníkový" SelectionChanged="Option_Changed"/>
+                        <ctl:ToggleRow x:Name="StdRow" Title="ukládat i rozptyl bloku" Hint="směrodatná odchylka každého bloku" Margin="0,12,0,0" Toggled="Option_Changed"/>
                     </StackPanel>
-                </ContentControl>
+                </StackPanel>
 
-                <TextBlock Text="Ladění" Style="{StaticResource PhoneTextTitle2Style}" Margin="12,24,12,0"/>
-                <CheckBox x:Name="DebugGraphBox" Content="Graf zrychlení dole (posledních 120 s)" Checked="Option_Changed" Unchecked="Option_Changed"/>
-
-                <TextBlock x:Name="SummaryText" Style="{StaticResource PhoneTextAccentStyle}" TextWrapping="Wrap" Margin="12,18,12,0"/>
-                <TextBlock Style="{StaticResource PhoneTextSubtleStyle}" TextWrapping="Wrap" Margin="12,12,12,0"
+                <TextBlock x:Name="SummaryText" Style="{StaticResource GstBodyText}" Foreground="{StaticResource PhoneAccentBrush}" Margin="0,14,0,0"/>
+                <TextBlock Style="{StaticResource GstLabelText}" TextWrapping="Wrap" Margin="0,8,0,0"
                            Text="Změna platí pro nový záznam, rozpracovaný záznam pokračuje s nastavením, se kterým začal. Telefon může rychlost senzoru omezit, skutečná hodnota je v hlavičce souboru."/>
+
+                <TextBlock Text="LADĚNÍ" Style="{StaticResource GstLabelText}" Margin="0,28,0,6"/>
+                <TextBlock Text="analýza jízd" Style="{StaticResource GstBodyText}" Margin="0,0,0,6"/>
+                <ctl:SegmentedChoice x:Name="AnalyzerChoice" Options="nová (V2)|stará" SelectionChanged="Analyzer_Changed"/>
+                <TextBlock Text="Nová zná lanovky, fronty a sjezdovky střediska. Stará je jen pro porovnání. Platí pro další otevření záznamu." Style="{StaticResource GstLabelText}"
+                           TextWrapping="Wrap" Margin="0,6,0,6"/>
+                <TextBlock x:Name="LiveAnalysisText" Style="{StaticResource GstLabelText}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                <Button Content="načíst ukázkové dny (lyžování)" Style="{StaticResource GstButton}" Click="Demo_Click"/>
+                <TextBlock x:Name="DemoStatus" Style="{StaticResource GstLabelText}" TextWrapping="Wrap" Margin="0,6,0,12" Visibility="Collapsed"/>
+                <Button Content="zkouška mapy (F0)" Style="{StaticResource GstButton}" Click="MapSpike_Click"/>
+
+                <TextBlock Text="O APLIKACI" Style="{StaticResource GstLabelText}" Margin="0,28,0,6"/>
+                <TextBlock Text="GPX Ski Tracker" Style="{StaticResource GstBodyText}"/>
+                <TextBlock x:Name="VersionText" Style="{StaticResource GstLabelText}" Margin="0,2,0,0"/>
+                <TextBlock Style="{StaticResource GstLabelText}" TextWrapping="Wrap" Margin="0,6,0,0"
+                           Text="Záznam GPS každou sekundu i při zamčeném telefonu. Mapa: Mapy.com."/>
             </StackPanel>
         </ScrollViewer>
+
+        <ctl:BottomNavBar x:Name="NavBar" Grid.Row="2" Selected="Settings"/>
     </Grid>
 </phone:PhoneApplicationPage>

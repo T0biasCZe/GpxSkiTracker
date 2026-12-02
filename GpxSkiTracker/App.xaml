@@ -8,6 +8,11 @@
 
     <!--Application Resources-->
     <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/GpxSkiTracker;component/Styles/Dark.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
         <sys:Double x:Key="PanoramaItemHeaderFontSize">66</sys:Double>
 
         <Style x:Key="PanoramaItemHeaderTextStyle" TargetType="TextBlock">
@@ -17,6 +22,7 @@
         </Style>
         
         <local:LocalizedStrings xmlns:local="clr-namespace:GpxSkiTracker" x:Key="LocalizedStrings"/>
+        </ResourceDictionary>
     </Application.Resources>
 
     <Application.ApplicationLifetimeObjects>

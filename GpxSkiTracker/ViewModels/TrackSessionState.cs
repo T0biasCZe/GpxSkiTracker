@@ -32,5 +32,11 @@ namespace GpxSkiTracker.ViewModels
         public string CurrentTrackColorHex { get; set; }
 
         public int CurrentSessionStartIndex { get; set; }
+
+        // What the running session is for; old files without it are Ski (enum value 0).
+        public RecordingMode Mode { get; set; }
+
+        // The user pressed finish; the recording waits for save / discard on the Dokončení page.
+        public bool PendingFinish { get; set; }
     }
 }

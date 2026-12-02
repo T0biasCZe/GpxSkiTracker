@@ -1,0 +1,15 @@
+<UserControl
+    x:Class="GpxSkiTracker.Controls.ModeSwitch"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- two named modes side by side, one always highlighted (radio pattern, not a toggle) -->
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="12"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Button x:Name="SkiButton" Grid.Column="0" Content="lyžování" Style="{StaticResource GstButton}" Click="Ski_Click"/>
+        <Button x:Name="LoggerButton" Grid.Column="2" Content="gps logger" Style="{StaticResource GstButton}" Click="Logger_Click"/>
+    </Grid>
+</UserControl>

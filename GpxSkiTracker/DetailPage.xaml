@@ -1,0 +1,145 @@
+﻿<phone:PhoneApplicationPage
+    x:Class="GpxSkiTracker.DetailPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:phone="clr-namespace:Microsoft.Phone.Controls;assembly=Microsoft.Phone"
+    xmlns:shell="clr-namespace:Microsoft.Phone.Shell;assembly=Microsoft.Phone"
+    xmlns:map="clr-namespace:MapyCzWpSilverlight;assembly=MapyCzWpSilverlight"
+    xmlns:ctl="clr-namespace:GpxSkiTracker.Controls"
+    FontFamily="{StaticResource PhoneFontFamilyNormal}"
+    FontSize="{StaticResource PhoneFontSizeNormal}"
+    Foreground="White"
+    SupportedOrientations="Portrait" Orientation="Portrait"
+    shell:SystemTray.IsVisible="True" shell:SystemTray.Opacity="0">
+
+    <!-- Detail dne (F6, docs\ui\UI-PLAN.md 3.3): full-screen map with the track coloured by section type, a two-height bottom panel
+         with the numbers, a timeline, the altitude graph and the list of runs. -->
+    <Grid x:Name="LayoutRoot" Background="{StaticResource GstPageBrush}">
+        <map:MapyMapControl x:Name="Map" />
+
+        <!-- top left: which day -->
+        <Border Background="{StaticResource GstChromeBrush}" Padding="10,6" Margin="12,36,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" MaxWidth="340">
+            <StackPanel>
+                <TextBlock x:Name="DayText" FontSize="20" Foreground="{StaticResource GstTextBrush}"/>
+                <TextBlock x:Name="LabelText" FontSize="15" Foreground="{StaticResource PhoneAccentBrush}" TextWrapping="Wrap" Visibility="Collapsed"/>
+                <TextBlock x:Name="DayInfoText" FontSize="14" Foreground="{StaticResource GstSubtleBrush}" TextWrapping="Wrap" Visibility="Collapsed"/>
+                <TextBlock x:Name="SlopesText" FontSize="13" Foreground="{StaticResource GstSubtleBrush}" Visibility="Collapsed"/>
+            </StackPanel>
+        </Border>
+
+        <!-- top right: 3D -->
+        <Button x:Name="Btn3D" Click="Toggle3D_Click" Width="74" Height="74" Margin="0,40,12,0" HorizontalAlignment="Right" VerticalAlignment="Top"
+                Style="{StaticResource GstMapButton}">
+            <Image x:Name="Icon3D" Width="50" Stretch="Uniform"/>
+        </Button>
+
+        <!-- below it: follow the play head (on) or leave the view alone (off) -->
+        <Button x:Name="FollowButton" Click="Follow_Click" Width="74" Height="74" Margin="0,124,12,0" HorizontalAlignment="Right" VerticalAlignment="Top"
+                Style="{StaticResource GstMapButton}" Background="{StaticResource PhoneAccentBrush}">
+            <Grid Width="36" Height="36">
+                <Ellipse Stroke="White" StrokeThickness="3" Width="26" Height="26"/>
+                <Ellipse Fill="White" Width="8" Height="8"/>
+                <Rectangle Fill="White" Width="3" Height="9" VerticalAlignment="Top"/>
+                <Rectangle Fill="White" Width="3" Height="9" VerticalAlignment="Bottom"/>
+                <Rectangle Fill="White" Width="9" Height="3" HorizontalAlignment="Left"/>
+                <Rectangle Fill="White" Width="9" Height="3" HorizontalAlignment="Right"/>
+            </Grid>
+        </Button>
+
+        <TextBlock x:Name="StatusText" Style="{StaticResource GstBodyText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Text="načítám záznam…" Visibility="Collapsed"/>
+
+        <!-- bottom panel -->
+        <Grid x:Name="Panel" VerticalAlignment="Bottom" Height="350" Background="{StaticResource GstPanelBrush}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="32"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <Grid x:Name="PanelHeader" Grid.Row="0" Background="{StaticResource GstSurfaceBrush}"
+                  MouseLeftButtonDown="PanelHeader_Down" MouseLeftButtonUp="PanelHeader_Up">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock x:Name="PanelChevron" Text="▲" FontSize="13" Margin="0,0,10,0" Foreground="{StaticResource GstSubtleBrush}"/>
+                    <TextBlock x:Name="ModeText" Style="{StaticResource GstLabelText}" FontSize="15"/>
+                </StackPanel>
+            </Grid>
+
+            <StackPanel Grid.Row="1" Margin="0,6,0,10">
+                <Grid Margin="24,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <ctl:StatTile x:Name="Tile1" Grid.Column="0"/>
+                    <ctl:StatTile x:Name="Tile2" Grid.Column="1"/>
+                    <ctl:StatTile x:Name="Tile3" Grid.Column="2"/>
+                </Grid>
+
+                <!-- the section under the play head -->
+                <StackPanel x:Name="InfoPanel" Margin="24,8,24,0">
+                    <TextBlock x:Name="InfoTitle" FontSize="19" Foreground="{StaticResource GstTextBrush}" TextTrimming="WordEllipsis"/>
+                    <TextBlock x:Name="InfoStats" FontSize="15" Foreground="{StaticResource GstSubtleBrush}" TextTrimming="WordEllipsis"/>
+                    <TextBlock x:Name="InfoNow" FontSize="15" Foreground="{StaticResource PhoneAccentBrush}" TextTrimming="WordEllipsis"/>
+                </StackPanel>
+
+                <!-- timeline: a tape of the sections slides under a fixed play head; drag it to scrub, the dot on the map follows -->
+                <StackPanel x:Name="ScrubRow" Visibility="Collapsed">
+                    <Border x:Name="TapeBorder" Margin="0,10,0,0" Height="56" Background="{StaticResource GstSurfaceBrush}"
+                            ManipulationStarted="Tape_Started" ManipulationDelta="Tape_Delta" SizeChanged="Tape_SizeChanged">
+                        <Grid>
+                            <Canvas x:Name="Tape" Height="56" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+                            <Rectangle Width="3" Fill="White" HorizontalAlignment="Center" IsHitTestVisible="False"/>
+                        </Grid>
+                    </Border>
+                    <StackPanel Orientation="Horizontal" Margin="24,8,24,0">
+                        <Button x:Name="PlayButton" Width="62" Height="52" Margin="0,0,8,0" Style="{StaticResource GstMapButton}" Click="Play_Click">
+                            <Grid Width="22" Height="22">
+                                <Polygon x:Name="PlayIcon" Points="3,0 22,11 3,22" Fill="White"/>
+                                <StackPanel x:Name="PauseIcon" Orientation="Horizontal" HorizontalAlignment="Center" Visibility="Collapsed">
+                                    <Rectangle Width="6" Height="22" Fill="White" Margin="0,0,5,0"/>
+                                    <Rectangle Width="6" Height="22" Fill="White"/>
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                        <Button x:Name="Speed1" Tag="1" Width="62" Height="52" Margin="0,0,8,0" Style="{StaticResource GstMapButton}" Click="Speed_Click"><StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><Polygon Points="0,0 11,8 0,16" Fill="White" Margin="0,0,0,0"/></StackPanel></Button>
+                        <Button x:Name="Speed2" Tag="2" Width="62" Height="52" Margin="0,0,8,0" Style="{StaticResource GstMapButton}" Click="Speed_Click"><StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><Polygon Points="0,0 11,8 0,16" Fill="White" Margin="0,0,0,0"/><Polygon Points="0,0 11,8 0,16" Fill="White" Margin="3,0,0,0"/></StackPanel></Button>
+                        <Button x:Name="Speed3" Tag="3" Width="62" Height="52" Margin="0,0,8,0" Style="{StaticResource GstMapButton}" Click="Speed_Click"><StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><Polygon Points="0,0 11,8 0,16" Fill="White" Margin="0,0,0,0"/><Polygon Points="0,0 11,8 0,16" Fill="White" Margin="3,0,0,0"/><Polygon Points="0,0 11,8 0,16" Fill="White" Margin="3,0,0,0"/></StackPanel></Button>
+                        <Button x:Name="PassedButton" Content="celá stopa" Width="124" Height="52" FontSize="16" Style="{StaticResource GstMapButton}" Click="Passed_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- more, when the panel is pulled up -->
+            <ScrollViewer x:Name="DetailScroll" Grid.Row="2" Visibility="Collapsed">
+                <StackPanel Margin="24,0,24,24">
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <ctl:StatTile x:Name="M1" Grid.Row="0" Grid.Column="0" Margin="0,0,0,12"/>
+                        <ctl:StatTile x:Name="M2" Grid.Row="0" Grid.Column="1" Margin="0,0,0,12"/>
+                        <ctl:StatTile x:Name="M3" Grid.Row="0" Grid.Column="2" Margin="0,0,0,12"/>
+                        <ctl:StatTile x:Name="M4" Grid.Row="1" Grid.Column="0"/>
+                        <ctl:StatTile x:Name="M5" Grid.Row="1" Grid.Column="1"/>
+                        <ctl:StatTile x:Name="M6" Grid.Row="1" Grid.Column="2"/>
+                    </Grid>
+
+                    <TextBlock x:Name="GraphTitle" Text="výška" Style="{StaticResource GstLabelText}"/>
+                    <Border Background="{StaticResource GstSurfaceBrush}" Height="120" Margin="0,4,0,0">
+                        <Canvas x:Name="Graph" Height="120"/>
+                    </Border>
+                    <Grid Margin="0,2,0,12">
+                        <TextBlock x:Name="GraphMin" Style="{StaticResource GstLabelText}" HorizontalAlignment="Left"/>
+                        <TextBlock x:Name="GraphMax" Style="{StaticResource GstLabelText}" HorizontalAlignment="Right"/>
+                    </Grid>
+
+                    <TextBlock x:Name="RunsTitle" Text="jízdy" Style="{StaticResource GstLabelText}" Margin="0,0,0,4"/>
+                    <StackPanel x:Name="RunsPanel"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</phone:PhoneApplicationPage>

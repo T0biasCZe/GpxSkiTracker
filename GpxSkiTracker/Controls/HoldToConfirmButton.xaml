@@ -1,0 +1,18 @@
+<UserControl
+    x:Class="GpxSkiTracker.Controls.HoldToConfirmButton"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- the fill grows while the finger stays down; releasing early cancels -->
+    <Grid x:Name="Root" Background="{StaticResource GstButtonBrush}"
+          MouseLeftButtonDown="Root_Down" MouseLeftButtonUp="Root_Up" LostMouseCapture="Root_Lost">
+        <Rectangle x:Name="Fill" Fill="{StaticResource PhoneAccentBrush}" HorizontalAlignment="Stretch" RenderTransformOrigin="0,0.5">
+            <Rectangle.RenderTransform>
+                <ScaleTransform x:Name="FillScale" ScaleX="0"/>
+            </Rectangle.RenderTransform>
+        </Rectangle>
+        <Border BorderBrush="{StaticResource GstTextBrush}" BorderThickness="2" IsHitTestVisible="False"/>
+        <TextBlock x:Name="TextBlock" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   FontFamily="{StaticResource PhoneFontFamilySemiBold}" FontSize="{StaticResource GstButtonTextSize}"
+                   Foreground="{StaticResource GstTextBrush}" IsHitTestVisible="False"/>
+    </Grid>
+</UserControl>

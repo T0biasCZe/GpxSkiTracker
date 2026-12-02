@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 
 namespace GpxSkiTracker.Analysis.Models
@@ -22,6 +22,45 @@ namespace GpxSkiTracker.Analysis.Models
         public double AltitudeChangeMeters { get; set; }
 
         public double AverageSpeedMetersPerSecond { get; set; }
+
+        // ---- filled by analyzer V2 only (docs\analyzer\ANALYZER-V2-PLAN.md, chapter 3.1) ----
+
+        public SkiSectionKind Kind { get; set; }
+
+        public string LiftId { get; set; }
+
+        public string LiftName { get; set; }
+
+        public LiftMatchKind LiftMatch { get; set; }
+
+        /// <summary>Altitude range of a run / climb (max - min of the smoothed altitude); ascent of a lift.</summary>
+        public double VerticalMeters { get; set; }
+
+        /// <summary>Main piste of a run (the one it covers most; spare connectors only when nothing else fits).</summary>
+        public string RunName { get; set; }
+
+        public string RunDifficulty { get; set; }
+
+        /// <summary>All pistes the run followed, in the order of the ride.</summary>
+        public System.Collections.Generic.List<string> RunNames { get; set; }
+
+        public double MaxSpeedMetersPerSecond { get; set; }
+
+        /// <summary>Vertical of a run for statistics: the altitude range of analyzer V2, the altitude change of the old analyzer.</summary>
+        public double EffectiveVerticalMeters
+        {
+            get { return VerticalMeters > 0 ? VerticalMeters : Math.Abs(AltitudeChangeMeters); }
+        }
+
+        public double AverageMovingSpeedMetersPerSecond { get; set; }
+
+        /// <summary>Standing inside a run that is not shown as its own section.</summary>
+        public double PausedSeconds { get; set; }
+
+        public double Confidence { get; set; }
+
+        /// <summary>The section reaches the end of a recording that is still running, so it may change.</summary>
+        public bool IsProvisional { get; set; }
 
         public string TypeText
         {

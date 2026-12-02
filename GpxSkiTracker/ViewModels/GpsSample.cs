@@ -25,6 +25,10 @@ namespace GpxSkiTracker.ViewModels
 
         public double? AccelerationZ { get; set; }
 
+        // Spread (standard deviation, g) of the size of the acceleration over all readings since the previous fix: how much the phone shakes
+        // (a run on snow ~0.3, a lift ~0.03). Null in older recordings and for repeated fixes.
+        public double? AccelVibrationG { get; set; }
+
         // Phone compass heading in degrees (orientation of the device, not direction of travel).
         public double? CompassMagneticDegrees { get; set; }
 

@@ -109,12 +109,14 @@ namespace GpxSkiTracker
         {
             InBackground = true;
             ViewModel.SaveState();
+            ViewModel.RefreshLiveTile(true);
         }
 
         private void Application_RunningInBackground(object sender, RunningInBackgroundEventArgs args)
         {
             InBackground = true;
             ViewModel.SaveState();
+            ViewModel.RefreshLiveTile(true);
         }
 
         // Code to execute when the application is closing (eg, user hit Back)
@@ -166,6 +168,10 @@ namespace GpxSkiTracker
 
             // Handle reset requests for clearing the backstack
             RootFrame.Navigated += CheckForResetNavigation;
+
+            // The lock screen (the phone in a pocket): the live analysis waits until the screen comes back
+            RootFrame.Obscured += (s, e) => { if (e.IsLocked) ViewModel.SetScreenLocked(true); };
+            RootFrame.Unobscured += (s, e) => ViewModel.SetScreenLocked(false);
 
             // Handle contract activation such as a file open or save picker
             PhoneApplicationService.Current.ContractActivated += Application_ContractActivated;

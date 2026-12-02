@@ -1,0 +1,12 @@
+<UserControl
+    x:Class="GpxSkiTracker.Controls.StatTile"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <TextBlock x:Name="LabelBlock" Style="{StaticResource GstLabelText}"/>
+        <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="ValueBlock" Style="{StaticResource GstValueText}"/>
+            <TextBlock x:Name="UnitBlock" Style="{StaticResource GstUnitText}" VerticalAlignment="Bottom" Margin="4,0,0,3"/>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

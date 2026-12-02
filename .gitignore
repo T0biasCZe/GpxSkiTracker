@@ -24,3 +24,9 @@ packages/
 # Third-party app used only for analysis (do not commit)
 *.xapk
 *.apk
+
+# personal location history used by tools/analyze
+GpxSkiTracker/tools/analyze/data/
+GpxSkiTracker/tools/analyze/bin/
+GpxSkiTracker/tools/analyze/obj/
+GpxSkiTracker/Assets/Demo/*.xml

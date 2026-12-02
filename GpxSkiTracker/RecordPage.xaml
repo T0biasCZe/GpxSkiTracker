@@ -1,0 +1,128 @@
+﻿<phone:PhoneApplicationPage
+    x:Class="GpxSkiTracker.RecordPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:phone="clr-namespace:Microsoft.Phone.Controls;assembly=Microsoft.Phone"
+    xmlns:shell="clr-namespace:Microsoft.Phone.Shell;assembly=Microsoft.Phone"
+    xmlns:map="clr-namespace:MapyCzWpSilverlight;assembly=MapyCzWpSilverlight"
+    xmlns:ctl="clr-namespace:GpxSkiTracker.Controls"
+    FontFamily="{StaticResource PhoneFontFamilyNormal}"
+    FontSize="{StaticResource PhoneFontSizeNormal}"
+    Foreground="White"
+    SupportedOrientations="Portrait" Orientation="Portrait"
+    shell:SystemTray.IsVisible="True" shell:SystemTray.Opacity="0">
+
+    <!-- Záznam (F3, docs\ui\UI-PLAN.md 3.1): full-screen 3D map, a compact panel and our own bottom bar. No system ApplicationBar. -->
+    <Grid x:Name="LayoutRoot" Background="{StaticResource GstPageBrush}">
+        <map:MapyMapControl x:Name="Map" />
+
+        <!-- top left: GPS signal, and a message line (location off, restored recording, ...) -->
+        <StackPanel VerticalAlignment="Top" HorizontalAlignment="Left" Margin="12,36,0,0">
+            <Border Background="{StaticResource GstChromeBrush}" Padding="8,4" HorizontalAlignment="Left">
+                <ctl:GpsSignalBars x:Name="GpsBars"/>
+            </Border>
+            <Border x:Name="LiveChip" Background="{StaticResource GstChromeBrush}" Padding="8,4" Margin="0,6,0,0" HorizontalAlignment="Left" MaxWidth="340" Visibility="Collapsed">
+                <TextBlock x:Name="LiveChipText" Style="{StaticResource GstBodyText}" FontSize="17" TextTrimming="WordEllipsis"/>
+            </Border>
+            <!-- Slopes location sharing: my state and how many friends are on the map; tap = Účet Slopes -->
+            <Border x:Name="FriendsChip" Background="{StaticResource GstChromeBrush}" Padding="8,4" Margin="0,6,0,0" HorizontalAlignment="Left" MaxWidth="340"
+                    Visibility="Collapsed" Tap="FriendsChip_Tap">
+                <StackPanel Orientation="Horizontal">
+                    <Ellipse x:Name="FriendsChipDot" Width="10" Height="10" Margin="0,0,8,0" VerticalAlignment="Center" Fill="{StaticResource GstSubtleBrush}"/>
+                    <TextBlock x:Name="FriendsChipText" Style="{StaticResource GstBodyText}" FontSize="15" TextTrimming="WordEllipsis"/>
+                </StackPanel>
+            </Border>
+            <Border x:Name="BannerBorder" Background="{StaticResource GstChromeBrush}" Padding="8,6" Margin="0,6,0,0" Visibility="Collapsed" MaxWidth="340">
+                <StackPanel>
+                    <TextBlock x:Name="BannerText" Style="{StaticResource GstBodyText}" FontSize="15"/>
+                    <Button x:Name="BannerButton" Style="{StaticResource GstButton}" MinHeight="48" Margin="0,6,0,0" FontSize="15" Click="BannerButton_Click"
+                            Visibility="Collapsed" HorizontalAlignment="Left"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <!-- right column of map buttons -->
+        <StackPanel VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,40,12,0">
+            <Button x:Name="Btn3D" Click="Toggle3D_Click" Margin="0,0,0,16" Width="74" Height="74" Style="{StaticResource GstMapButton}">
+                <!-- grey in 2D, coloured in 3D -->
+                <Image x:Name="Icon3D" Width="50" Stretch="Uniform"/>
+            </Button>
+            <Button x:Name="BtnFollow" Content="◎" Click="Follow_Click" Width="74" Height="74" Style="{StaticResource GstMapButton}" FontSize="22"/>
+        </StackPanel>
+
+        <!-- compact panel above the bottom bar (the bar is 64 DIP high) -->
+        <Grid x:Name="Panel" VerticalAlignment="Bottom" Margin="0,0,0,64" Height="256" Background="{StaticResource GstPanelBrush}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="32"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- handle: tap or drag to pull the panel up; shows the state -->
+            <Grid x:Name="PanelHeader" Grid.Row="0" Background="{StaticResource GstSurfaceBrush}"
+                  MouseLeftButtonDown="PanelHeader_Down" MouseLeftButtonUp="PanelHeader_Up">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock x:Name="PanelChevron" Text="▲" FontSize="13" Margin="0,0,10,0" Foreground="{StaticResource GstSubtleBrush}"/>
+                    <TextBlock x:Name="StateText" Text="zastaveno" Style="{StaticResource GstLabelText}" FontSize="15"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- speed and the three numbers of the mode on one row -->
+            <Grid Grid.Row="1" Margin="24,4,24,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.45*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <ctl:StatTile x:Name="SpeedTile" Grid.Column="0" Label="rychlost" Value="0,0" Unit="km/h" IsHero="True" VerticalAlignment="Bottom"/>
+                <ctl:StatTile x:Name="Tile1" Grid.Column="1" VerticalAlignment="Bottom"/>
+                <ctl:StatTile x:Name="Tile2" Grid.Column="2" VerticalAlignment="Bottom"/>
+                <ctl:StatTile x:Name="Tile3" Grid.Column="3" VerticalAlignment="Bottom"/>
+            </Grid>
+
+            <StackPanel Grid.Row="2" Margin="24,8,24,10">
+                <ctl:ImageComboBox x:Name="ModePicker" UsePopup="True" Margin="0,0,0,8"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="StartButton" Content="start" Style="{StaticResource GstButton}" BorderBrush="{StaticResource GstGoBrush}"
+                            Height="{StaticResource GstActionHeight}" Click="Start_Click"/>
+                    <!-- GPS warmup: keeps the receiver on before the start so the first fix is ready (no points are saved) -->
+                    <Button x:Name="WarmupButton" Grid.Column="1" Content="zahřát GPS" Style="{StaticResource GstButton}" Margin="12,0,0,0"
+                            Height="{StaticResource GstActionHeight}" FontSize="17" Click="Warmup_Click"/>
+                </Grid>
+                <ctl:HoldToConfirmButton x:Name="PauseButton" Text="podrž pro pauzu" Height="{StaticResource GstActionHeight}" Visibility="Collapsed"/>
+                <Grid x:Name="PausedRow" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="ResumeButton" Grid.Column="0" Content="pokračovat" Style="{StaticResource GstButton}"
+                            BorderBrush="{StaticResource GstGoBrush}" Height="{StaticResource GstActionHeight}" Click="Resume_Click"/>
+                    <ctl:HoldToConfirmButton x:Name="StopButton" Grid.Column="2" Text="podrž pro ukončení" Height="{StaticResource GstActionHeight}"
+                                             FillBrush="{StaticResource GstStopBrush}" RestBrush="{StaticResource GstStopRestBrush}"/>
+                </Grid>
+            </StackPanel>
+
+            <!-- more numbers, shown when the panel is pulled up -->
+            <ScrollViewer x:Name="DetailScroll" Grid.Row="3" Visibility="Collapsed" Margin="24,0,24,0">
+                <Grid x:Name="DetailGrid" Margin="0,4,0,24">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <ctl:StatTile x:Name="D1" Grid.Row="0" Grid.Column="0" Margin="0,0,0,12"/>
+                    <ctl:StatTile x:Name="D2" Grid.Row="0" Grid.Column="1" Margin="0,0,0,12"/>
+                    <ctl:StatTile x:Name="D3" Grid.Row="1" Grid.Column="0" Margin="0,0,0,12"/>
+                    <ctl:StatTile x:Name="D4" Grid.Row="1" Grid.Column="1" Margin="0,0,0,12"/>
+                    <ctl:StatTile x:Name="D5" Grid.Row="2" Grid.Column="0" Margin="0,0,0,12"/>
+                    <ctl:StatTile x:Name="D6" Grid.Row="2" Grid.Column="1" Margin="0,0,0,12"/>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- own bottom navigation bar -->
+        <ctl:BottomNavBar x:Name="NavBar" VerticalAlignment="Bottom" Selected="Home"/>
+    </Grid>
+</phone:PhoneApplicationPage>

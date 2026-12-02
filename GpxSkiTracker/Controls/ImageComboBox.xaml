@@ -1,0 +1,19 @@
+﻿<UserControl x:Class="GpxSkiTracker.Controls.ImageComboBox"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    MinHeight="40">
+
+    <StackPanel>
+        <Border BorderBrush="{StaticResource PhoneAccentBrush}" BorderThickness="1" Background="#33000000">
+            <StackPanel x:Name="SelectedRowPanel" Orientation="Horizontal" Margin="8" Background="Transparent">
+                <Image x:Name="SelectedImage" Width="60" Height="48" Margin="0,0,8,0"/>
+                <TextBlock x:Name="SelectedText" VerticalAlignment="Center" FontSize="24" Text="Vyber"/>
+                <TextBlock Text="▼" VerticalAlignment="Center" Margin="12,0,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <ScrollViewer x:Name="OptionsScrollViewer" Height="170" Visibility="Collapsed" Margin="0,0,0,0">
+            <StackPanel x:Name="OptionsPanel"/>
+        </ScrollViewer>
+    </StackPanel>
+</UserControl>

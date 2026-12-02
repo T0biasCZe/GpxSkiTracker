@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="TrackLoader.cs" />
+    <Compile Include="DataReport.cs" />
+    <Compile Include="ResortLoader.cs" />
+    <Compile Include="..\..\Analysis\Models\*.cs" />
+    <Compile Include="..\..\Analysis\V2\*.cs" />
+    <Compile Include="..\..\Analysis\ResortMetadata\Models\*.cs" />
+    <Compile Include="..\..\Analysis\Services\SkiRunAnalyzer.cs" />
+    <Compile Include="..\..\Analysis\Services\GeoDetectionHelpers.cs" />
+    <Compile Include="..\..\Resorts\ResortModels.cs" />
+    <Compile Include="..\..\ViewModels\LiveSessionStats.cs" />
+    <Compile Include="..\..\ViewModels\GpsSample.cs" />
+  </ItemGroup>
+</Project>

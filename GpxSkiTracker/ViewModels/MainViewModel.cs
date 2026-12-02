@@ -55,6 +55,7 @@ namespace GpxSkiTracker.ViewModels
         private readonly Dictionary<string, BitmapImage> embeddedIconCache = new Dictionary<string, BitmapImage>();
         private ResortDefinition loadedResort;
         private GeoCoordinateWatcher watcher;
+        private Windows.Devices.Geolocation.Geolocator slowLocator;   // used instead of the watcher when the interval is above 1 s (ReportInterval lets the phone rest the GPS)
         private GeoCoordinateWatcher warmupWatcher;
         private Windows.Devices.Sensors.Accelerometer accelerometer;
         private Windows.Devices.Sensors.Compass compass;
@@ -64,6 +65,91 @@ namespace GpxSkiTracker.ViewModels
         private DateTime lastPersistUtc = DateTime.MinValue;
         private DateTime lastSampleRecordedUtc = DateTime.MinValue;
         private int currentSessionStartIndex;
+        private RecordingMode currentMode = RecordingMode.Ski;
+
+        /// <summary>What the current (or next) recording is for. Changes only while stopped; the last used mode is remembered.</summary>
+        public RecordingMode CurrentMode
+        {
+            get { return currentMode; }
+        }
+
+        /// <summary>Picks the mode of the next recording. Ignored while a recording is running or paused.</summary>
+        public bool SetMode(RecordingMode mode)
+        {
+            if (TrackingStatus != TrackingSessionStatus.Stopped || Samples.Count > currentSessionStartIndex)
+            {
+                return false;
+            }
+
+            if (currentMode != mode)
+            {
+                currentMode = mode;
+                RecordingModeStore.Save(mode);
+                NotifyPropertyChanged("CurrentMode");
+            }
+            return true;
+        }
+
+        private bool pendingFinish;
+
+        /// <summary>The user pressed finish and the recording waits on the Dokončení page for save / discard. Survives a restart of the app.</summary>
+        public bool PendingFinish
+        {
+            get { return pendingFinish; }
+        }
+
+        /// <summary>Pauses the recording (if it runs) and marks it as waiting for save / discard.</summary>
+        public void BeginFinish()
+        {
+            if (TrackingStatus == TrackingSessionStatus.Stopped)
+            {
+                return;
+            }
+
+            if (TrackingStatus == TrackingSessionStatus.Running)
+            {
+                PauseTracking();
+            }
+
+            pendingFinish = true;
+            SaveState();
+            NotifyPropertyChanged("PendingFinish");
+        }
+
+        /// <summary>Back from the Dokončení page: the recording stays paused and can continue.</summary>
+        public void CancelFinish()
+        {
+            if (!pendingFinish)
+            {
+                return;
+            }
+
+            pendingFinish = false;
+            SaveState();
+            NotifyPropertyChanged("PendingFinish");
+        }
+
+        /// <summary>Throws the current recording away (samples, accelerometer log, saved state). Nothing reaches the archive.</summary>
+        public void DiscardCurrentSession()
+        {
+            if (isTrackingStarted)
+            {
+                StopWatcherAndTimer();
+            }
+
+            DeleteCurrentAccelLog();
+            StopPowerMonitor();
+            ResetSessionAfterFinish();
+        }
+
+        /// <summary>First sample of the current session inside <see cref="Samples"/>.</summary>
+        public int CurrentSessionStartIndex
+        {
+            get { return currentSessionStartIndex; }
+        }
+
+        /// <summary>Numbers for the live recording screen; call Update(...) before reading.</summary>
+        public LiveSessionStats LiveStats { get; } = new LiveSessionStats();
         private TrackingSessionStatus trackingStatus = TrackingSessionStatus.Stopped;
         private string currentTrackColorHex = "#ff0000";
         private DispatcherTimer liveAutoAnalysisTimer;
@@ -445,6 +531,12 @@ namespace GpxSkiTracker.ViewModels
             get { return TrackingStatus != TrackingSessionStatus.Stopped; }
         }
 
+        /// <summary>The GPS is kept on before a recording (no points are saved).</summary>
+        public bool IsWarmupActive
+        {
+            get { return isWarmupActive; }
+        }
+
         public string WarmupButtonText
         {
             get { return isWarmupActive ? "Warmup Stop" : "Warmup"; }
@@ -471,6 +563,7 @@ namespace GpxSkiTracker.ViewModels
 
         public void LoadData()
         {
+            currentMode = RecordingModeStore.Load();
             LoadState();
 
             if (TrackingStatus == TrackingSessionStatus.Running)
@@ -497,6 +590,11 @@ namespace GpxSkiTracker.ViewModels
             if (TrackingStatus == TrackingSessionStatus.Stopped && Samples.Count > 0)
             {
                 // Keep the existing samples and continue a new recording.
+            }
+
+            if (TrackingStatus == TrackingSessionStatus.Stopped)
+            {
+                GpxSkiTracker.Slopes.SlopesBeacon.OnRecordingStarted();
             }
 
             StartTrackingInternal();
@@ -533,10 +631,11 @@ namespace GpxSkiTracker.ViewModels
             StopPowerMonitor();
             TrackingStatus = TrackingSessionStatus.Stopped;
             ClearLiveTile();
+            var cleared = GpxSkiTracker.Slopes.SlopesBeacon.ClearAsync();
             SaveState();
         }
 
-        public bool StopTrackingAndArchiveCurrentSession()
+        public bool StopTrackingAndArchiveCurrentSession(string label = null)
         {
             if (isTrackingStarted)
             {
@@ -566,6 +665,10 @@ namespace GpxSkiTracker.ViewModels
                     ArchiveSessionXml(fileName, started, ended, currentSessionSamples, BatteryReadings.ToList());
                     var accelFileName = ArchiveAccelLog(fileName);
                     AddArchivedTrackItem(fileName, started, ended, currentSessionSamples.Count, currentSessionSamples, accelFileName);
+                    if (!string.IsNullOrWhiteSpace(label) && ArchivedTracks.Count > 0)
+                    {
+                        SetArchivedTrackLabel(ArchivedTracks[0], label);
+                    }
                     archived = true;
                 }
                 catch
@@ -581,17 +684,24 @@ namespace GpxSkiTracker.ViewModels
             }
 
             StopPowerMonitor();
+            ResetSessionAfterFinish();
+            return archived;
+        }
 
+        private void ResetSessionAfterFinish()
+        {
             Samples.Clear();
             BatteryReadings.Clear();
             currentSessionStartIndex = 0;
             lastSampleRecordedUtc = DateTime.MinValue;
+            pendingFinish = false;
             TrackingStatus = TrackingSessionStatus.Stopped;
             UpdateEmptyDisplay();
             ClearLiveTile();
+            var cleared = GpxSkiTracker.Slopes.SlopesBeacon.ClearAsync();
             SaveState();
             NotifySampleCountChanged();
-            return archived;
+            NotifyPropertyChanged("PendingFinish");
         }
 
         public void ToggleTracking()
@@ -691,14 +801,28 @@ namespace GpxSkiTracker.ViewModels
                 return;
             }
 
-            watcher = new GeoCoordinateWatcher(GeoPositionAccuracy.High)
+            var intervalSeconds = RecordingModes.GpsIntervalSeconds(currentMode);
+            if (intervalSeconds > 1)
             {
-                MovementThreshold = 0
-            };
+                slowLocator = new Windows.Devices.Geolocation.Geolocator
+                {
+                    DesiredAccuracy = Windows.Devices.Geolocation.PositionAccuracy.High,
+                    MovementThreshold = 0,
+                    ReportInterval = (uint)(intervalSeconds * 1000)
+                };
+                slowLocator.PositionChanged += SlowLocator_PositionChanged;
+            }
+            else
+            {
+                watcher = new GeoCoordinateWatcher(GeoPositionAccuracy.High)
+                {
+                    MovementThreshold = 0
+                };
 
-            watcher.PositionChanged += Watcher_PositionChanged;
-            watcher.StatusChanged += Watcher_StatusChanged;
-            watcher.Start();
+                watcher.PositionChanged += Watcher_PositionChanged;
+                watcher.StatusChanged += Watcher_StatusChanged;
+                watcher.Start();
+            }
             StartAccelerometer();
             StartCompass();
 
@@ -722,6 +846,12 @@ namespace GpxSkiTracker.ViewModels
             if (isWarmupActive)
             {
                 StopWarmup();
+            }
+
+            if (slowLocator != null)
+            {
+                slowLocator.PositionChanged -= SlowLocator_PositionChanged;
+                slowLocator = null;
             }
 
             if (watcher != null)
@@ -754,7 +884,9 @@ namespace GpxSkiTracker.ViewModels
                 LastFullAnalysisUtc = lastFullAnalysisUtc,
                 Status = TrackingStatus,
                 CurrentTrackColorHex = CurrentTrackColorHex,
-                CurrentSessionStartIndex = currentSessionStartIndex
+                CurrentSessionStartIndex = currentSessionStartIndex,
+                Mode = currentMode,
+                PendingFinish = pendingFinish
             };
             SaveStateAtomically(SessionStateFileName, snapshot);
             lastPersistUtc = DateTime.UtcNow;
@@ -823,6 +955,12 @@ namespace GpxSkiTracker.ViewModels
                 lastFullAnalysisUtc = snapshot.LastFullAnalysisUtc;
 
                 TrackingStatus = snapshot.Status;
+                if (snapshot.Status != TrackingSessionStatus.Stopped)
+                {
+                    // A session in progress keeps the mode it started with; otherwise the last used mode stays.
+                    currentMode = snapshot.Mode;
+                }
+                pendingFinish = snapshot.PendingFinish && snapshot.Status != TrackingSessionStatus.Stopped;
                 currentSessionStartIndex = snapshot.CurrentSessionStartIndex;
                 if (currentSessionStartIndex < 0)
                 {
@@ -994,7 +1132,10 @@ namespace GpxSkiTracker.ViewModels
                         AccuracyMeters = sample.AccuracyMeters,
                         UtcTimestamp = sample.UtcTimestamp,
                         TimezoneOffsetMinutes = sample.TimezoneOffsetMinutes,
-                        ColorHex = sample.ColorHex
+                        ColorHex = sample.ColorHex,
+                SpeedMps = sample.SpeedMetersPerSecond,
+                CourseDeg = sample.CourseDegrees,
+                IsRepeat = sample.IsRepeat
                     })
                     .ToList();
 
@@ -1014,14 +1155,15 @@ namespace GpxSkiTracker.ViewModels
                     });
                 });
 
-                var result = await Task.Run(() => skiRunAnalyzer.Analyze(points, "CURRENT_SESSION", AnalysisOptions.CreateDefault(), progressHandler));
+                var result = await Task.Run(() => GpxSkiTracker.Analysis.AnalysisService.Analyze(points, currentMode, "CURRENT_SESSION", progressHandler));
 
                 // Resort detection
                 List<SlopeDefinition> detectedSlopes = null;
                 List<LiftDefinition> detectedLifts = null;
-                if (loadedResort != null)
+                var resortForTrack = ResortForPoints(points);
+                if (resortForTrack != null)
                 {
-                    skiRunAnalyzer.DetectSlopesAndLifts(points, loadedResort, out detectedSlopes, out detectedLifts);
+                    skiRunAnalyzer.DetectSlopesAndLifts(points, resortForTrack, out detectedSlopes, out detectedLifts);
                 }
 
                 dispatcher.BeginInvoke(() =>
@@ -1059,6 +1201,23 @@ namespace GpxSkiTracker.ViewModels
             {
                 IsAnalyzingArchivedTrack = false;
             }
+        }
+
+        /// <summary>The resort of a track: a downloaded one whose boundary contains the track, else the bundled Jasná (works offline).</summary>
+        private ResortDefinition ResortForPoints(IList<TrackPoint> points)
+        {
+            if (points != null && points.Count > 0)
+            {
+                var p = points[points.Count / 2];
+                var def = GpxSkiTracker.Resorts.ResortService.DefinitionFor(p.Latitude, p.Longitude);
+                if (def != null)
+                {
+                    return def;
+                }
+            }
+
+            LoadResortMetadata();
+            return loadedResort;
         }
 
         private void LoadResortMetadata()
@@ -1111,7 +1270,10 @@ namespace GpxSkiTracker.ViewModels
                         AccuracyMeters = sample.AccuracyMeters,
                         UtcTimestamp = sample.UtcTimestamp,
                         TimezoneOffsetMinutes = sample.TimezoneOffsetMinutes,
-                        ColorHex = sample.ColorHex
+                        ColorHex = sample.ColorHex,
+                SpeedMps = sample.SpeedMetersPerSecond,
+                CourseDeg = sample.CourseDegrees,
+                IsRepeat = sample.IsRepeat
                     })
                     .ToList();
 
@@ -1131,14 +1293,15 @@ namespace GpxSkiTracker.ViewModels
                     });
                 });
 
-                var result = await Task.Run(() => skiRunAnalyzer.Analyze(points, archivedTrack.FileName, AnalysisOptions.CreateDefault(), progressHandler));
+                var result = await Task.Run(() => GpxSkiTracker.Analysis.AnalysisService.Analyze(points, archivedTrack.Mode, archivedTrack.FileName, progressHandler));
 
                 // Resort detection
                 List<SlopeDefinition> detectedSlopes = null;
                 List<LiftDefinition> detectedLifts = null;
-                if (loadedResort != null)
+                var resortForArchive = ResortForPoints(points);
+                if (resortForArchive != null)
                 {
-                    skiRunAnalyzer.DetectSlopesAndLifts(points, loadedResort, out detectedSlopes, out detectedLifts);
+                    skiRunAnalyzer.DetectSlopesAndLifts(points, resortForArchive, out detectedSlopes, out detectedLifts);
                     // TODO: Optionally, enhance uphill detection here using detectedLifts
                 }
 
@@ -1686,21 +1849,357 @@ namespace GpxSkiTracker.ViewModels
             }
         }
 
-        private void AddArchivedTrackItem(string fileName, DateTime startUtc, DateTime endUtc, int pointCount, IList<GpsSample> sessionSamples, string accelFileName = null)
+        private void AddArchivedTrackItem(string fileName, DateTime startUtc, DateTime endUtc, int pointCount, IList<GpsSample> sessionSamples, string accelFileName = null, RecordingMode? modeOverride = null)
         {
             var item = new ArchivedTrackItem
             {
                 FileName = fileName,
                 AccelFileName = accelFileName,
+                Mode = modeOverride ?? currentMode,
                 ImagePath = ResolveResortImagePath(sessionSamples),
                 StartUtc = startUtc,
                 EndUtc = endUtc,
                 PointCount = pointCount
             };
 
+            // distance and climb are cheap; the number of runs of a Ski day comes later from EnsureArchiveStatsAsync
+            FillBasicStats(item, sessionSamples);
+            item.StatsReady = !RecordingModes.UsesRunAnalysis(item.Mode);
+
             ArchivedTracks.Insert(0, item);
             SaveArchivedTracks();
             NotifyPropertyChanged("ArchivedTracks");
+        }
+
+        // ---- demo days for testing (Assets\Demo): a day of the Lumia in Jasná and a day of a Slopes export in Saalbach ----
+
+        private static readonly string[][] DemoDays =
+        {
+            new[] { "Assets/Demo/jasna-2026-04-12.xml", "track_demo_2026-04-12_jasna.xml", "Ukázka: Jasná 12. 4. 2026 (Lumia)" },
+            new[] { "Assets/Demo/saalbach-2023-12-19.xml", "track_demo_2023-12-19_saalbach.xml", "Ukázka: Saalbach 19. 12. 2023 (export Slopes)" }
+        };
+
+        /// <summary>On the first start with an empty diary the demo days are added (once; the button in Nastavení adds them again).</summary>
+        public async Task ImportDemoTracksOnceAsync()
+        {
+            if (AppSettings.DemoImported || ArchivedTracks.Count > 0)
+            {
+                return;
+            }
+
+            AppSettings.DemoImported = true;
+            await ImportDemoTracksAsync();
+        }
+
+        /// <summary>Copies the demo days into the archive as skiing days; returns how many were added (days already there are skipped).</summary>
+        public async Task<int> ImportDemoTracksAsync()
+        {
+            var added = 0;
+            foreach (var demo in DemoDays)
+            {
+                var resource = demo[0];
+                var fileName = demo[1];
+                var label = demo[2];
+                if (ArchivedTracks.Any(i => i != null && i.FileName == fileName))
+                {
+                    continue;
+                }
+
+                ArchivedTrackSession session = null;
+                await Task.Run(() =>
+                {
+                    try
+                    {
+                        var info = Application.GetResourceStream(new Uri(resource, UriKind.Relative));
+                        if (info == null) return;
+                        using (var store = IsolatedStorageFile.GetUserStoreForApplication())
+                        {
+                            using (var input = info.Stream)
+                            using (var output = new IsolatedStorageFileStream(fileName, FileMode.Create, FileAccess.Write, store))
+                            {
+                                input.CopyTo(output);
+                            }
+                        }
+
+                        session = LoadArchivedSession(fileName);
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine("ImportDemoTracksAsync: " + ex.Message);
+                    }
+                });
+
+                if (session == null || session.Samples == null || session.Samples.Count < 2)
+                {
+                    continue;
+                }
+
+                var first = session.Samples[0].UtcTimestamp;
+                var last = session.Samples[session.Samples.Count - 1].UtcTimestamp;
+                AddArchivedTrackItem(fileName, first, last, session.Samples.Count, session.Samples, null, RecordingMode.Ski);
+                if (ArchivedTracks.Count > 0)
+                {
+                    SetArchivedTrackLabel(ArchivedTracks[0], label);
+                }
+
+                added++;
+            }
+
+            return added;
+        }
+
+        /// <summary>The samples of a saved recording (empty list when the file is missing or damaged). Safe to call from a background thread.</summary>
+        public IList<GpsSample> LoadArchivedSamples(string fileName)
+        {
+            var session = LoadArchivedSession(fileName);
+            return session != null && session.Samples != null ? (IList<GpsSample>)session.Samples : new List<GpsSample>();
+        }
+
+        /// <summary>
+        /// When the position was measured. The Lumia sometimes hands over several fixes at once (17 % of the points on 30. 11. 2026, up to
+        /// ~15 s late): they all get the same recording time, so the time of the fix is the one to use. Samples without it (older recordings)
+        /// and fixes stamped in the future keep the recording time.
+        /// </summary>
+        public static DateTime TimeOf(GpsSample s)
+        {
+            if (s.FixTimestampUtc.HasValue && s.FixTimestampUtc.Value <= s.UtcTimestamp.AddSeconds(2) && s.FixTimestampUtc.Value.Year > 2000)
+            {
+                return s.FixTimestampUtc.Value;
+            }
+
+            return s.UtcTimestamp;
+        }
+
+        public static List<TrackPoint> ToTrackPoints(IEnumerable<GpsSample> samples)
+        {
+            return samples.Where(s => s != null).Select(s => new TrackPoint
+            {
+                Latitude = s.Latitude,
+                Longitude = s.Longitude,
+                Altitude = s.Altitude,
+                AccuracyMeters = s.AccuracyMeters,
+                UtcTimestamp = TimeOf(s),
+                TimezoneOffsetMinutes = s.TimezoneOffsetMinutes,
+                ColorHex = s.ColorHex,
+                SpeedMps = s.SpeedMetersPerSecond,
+                CourseDeg = s.CourseDegrees,
+                AccelG = s.AccelerationX.HasValue && s.AccelerationY.HasValue && s.AccelerationZ.HasValue
+                    ? Math.Sqrt(s.AccelerationX.Value * s.AccelerationX.Value + s.AccelerationY.Value * s.AccelerationY.Value + s.AccelerationZ.Value * s.AccelerationZ.Value)
+                    : (double?)null,
+                VibrationG = s.AccelVibrationG,
+                IsRepeat = s.IsRepeat
+            }).OrderBy(p => p.UtcTimestamp).ToList();   // fixes handed over in a batch come newest first: time order (OrderBy is stable)
+        }
+
+        private static void FillBasicStats(ArchivedTrackItem item, IList<GpsSample> samples)
+        {
+            var st = new LiveSessionStats();
+            st.Update(samples, 0, DateTime.UtcNow);
+            item.DistanceMeters = st.DistanceMeters;
+            item.AscentMeters = st.AscentMeters;
+            item.DescentMeters = st.DescentMeters;
+        }
+
+        private bool archiveStatsRunning;
+
+        /// <summary>
+        /// Computes the numbers of the days that have none yet (older archive entries, Ski runs) one by one in the background and keeps
+        /// them in the archive index. <paramref name="changed"/> runs on the UI thread after each day.
+        /// </summary>
+        public async Task EnsureArchiveStatsAsync(Action changed)
+        {
+            if (archiveStatsRunning)
+            {
+                return;
+            }
+
+            archiveStatsRunning = true;
+            try
+            {
+                var version = GpxSkiTracker.Analysis.AnalysisService.Version;
+                var pending = ArchivedTracks.Where(i => i != null && !i.IsLive && !string.IsNullOrWhiteSpace(i.FileName)
+                    && (!i.StatsReady || (RecordingModes.UsesRunAnalysis(i.Mode) && i.AnalyzerVersion != version))).ToList();
+                var analyzer = new SkiRunAnalyzer();
+                foreach (var item in pending)
+                {
+                    var target = item;
+                    await Task.Run(() =>
+                    {
+                        try
+                        {
+                            var session = LoadArchivedSession(target.FileName);
+                            if (session == null || session.Samples == null || session.Samples.Count == 0)
+                            {
+                                return;
+                            }
+
+                            FillBasicStats(target, session.Samples);
+                            target.RunCount = 0;
+                            target.VerticalMeters = 0;
+                            target.SkiDistanceMeters = 0;
+                            if (RecordingModes.UsesRunAnalysis(target.Mode))
+                            {
+                                var points = ToTrackPoints(session.Samples);
+                                var result = GpxSkiTracker.Analysis.AnalysisService.Analyze(points, target.Mode, target.FileName, null);
+                                var downhill = result.Sections.Where(x => x.Type == SkiSectionType.Downhill).ToList();
+                                target.RunCount = downhill.Count;
+                                target.VerticalMeters = downhill.Sum(x => x.EffectiveVerticalMeters);
+                                target.SkiDistanceMeters = downhill.Sum(x => x.DistanceMeters);
+                            }
+
+                            target.AnalyzerVersion = version;
+                            target.StatsReady = true;
+                        }
+                        catch (Exception ex)
+                        {
+                            Debug.WriteLine("EnsureArchiveStatsAsync: " + ex.Message);
+                        }
+                    });
+
+                    if (target.StatsReady)
+                    {
+                        target.RaiseStatsChanged();
+                        if (changed != null) changed();
+                    }
+                }
+
+                if (pending.Any(i => i.StatsReady))
+                {
+                    SaveArchivedTracks();
+                }
+            }
+            finally
+            {
+                archiveStatsRunning = false;
+            }
+        }
+
+        /// <summary>Removes a saved recording: its XML (and backup), the accelerometer log and the archive entry.</summary>
+        public void DeleteArchivedTrack(ArchivedTrackItem item)
+        {
+            if (item == null || item.IsLive)
+            {
+                return;
+            }
+
+            using (var store = IsolatedStorageFile.GetUserStoreForApplication())
+            {
+                foreach (var name in new[] { item.FileName, item.AccelFileName })
+                {
+                    if (string.IsNullOrWhiteSpace(name)) continue;
+                    try
+                    {
+                        if (store.FileExists(name)) store.DeleteFile(name);
+                        if (store.FileExists(name + BackupSuffix)) store.DeleteFile(name + BackupSuffix);
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine("DeleteArchivedTrack: " + ex.Message);
+                    }
+                }
+            }
+
+            ArchivedTracks.Remove(item);
+            SaveArchivedTracks();
+            NotifyPropertyChanged("ArchivedTracks");
+        }
+
+        /// <summary>Stores the answers of the Dokončení page (equipment, snow conditions, notes) with an archived day.</summary>
+        public void SetArchivedTrackDayInfo(ArchivedTrackItem item, string equipment, string snowConditions, string notes)
+        {
+            if (item == null || item.IsLive)
+            {
+                return;
+            }
+
+            item.Equipment = string.IsNullOrWhiteSpace(equipment) ? null : equipment;
+            item.SnowConditions = string.IsNullOrWhiteSpace(snowConditions) ? null : snowConditions;
+            item.Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+            SaveArchivedTracks();
+        }
+
+        // ---- Slopes: days downloaded from the account, links to our own days (docs\ui\ACCOUNT-PLAN.md) ----
+
+        public ArchivedTrackItem FindBySlopesId(string id)
+        {
+            return string.IsNullOrEmpty(id) ? null : ArchivedTracks.FirstOrDefault(i => i != null && !i.IsLive && i.SlopesId == id);
+        }
+
+        /// <summary>A day of our own (not linked to Slopes yet) whose time overlaps the given period by more than half of the shorter one.</summary>
+        public ArchivedTrackItem FindOverlappingOwnDay(DateTime startUtc, DateTime endUtc)
+        {
+            var span = (endUtc - startUtc).TotalSeconds;
+            foreach (var item in ArchivedTracks)
+            {
+                if (item == null || item.IsLive || !string.IsNullOrEmpty(item.SlopesId)) continue;
+                var from = item.StartUtc > startUtc ? item.StartUtc : startUtc;
+                var to = item.EndUtc < endUtc ? item.EndUtc : endUtc;
+                var overlap = (to - from).TotalSeconds;
+                var shorter = Math.Min(span, (item.EndUtc - item.StartUtc).TotalSeconds);
+                if (overlap > 0 && shorter > 0 && overlap / shorter > 0.5) return item;
+            }
+
+            return null;
+        }
+
+        public void MarkSlopes(ArchivedTrackItem item, string id, string version, bool fromServer)
+        {
+            if (item == null) return;
+            item.SlopesId = id;
+            item.SlopesVersion = version;
+            item.SlopesFromServer = fromServer;
+            item.SlopesDeleted = false;
+            item.RaiseSlopesChanged();
+            SaveArchivedTracks();
+        }
+
+        public void SaveArchiveIndex()
+        {
+            SaveArchivedTracks();
+        }
+
+        /// <summary>The fixes of an archived day (empty when the file cannot be read). Blocking: call from a worker thread.</summary>
+        public List<GpsSample> LoadArchivedSamples(ArchivedTrackItem item)
+        {
+            var session = item == null ? null : LoadArchivedSession(item.FileName);
+            return session != null && session.Samples != null ? session.Samples.Where(s => s != null).ToList() : new List<GpsSample>();
+        }
+
+        /// <summary>Adds a day from Slopes to the archive, or replaces the earlier download of the same day; UI thread.</summary>
+        public async Task<ArchivedTrackItem> ImportSlopesDayAsync(GpxSkiTracker.Slopes.SlopesDay day)
+        {
+            if (day == null || day.Samples == null || day.Samples.Count < 2 || string.IsNullOrEmpty(day.Id)) return null;
+            var existing = FindBySlopesId(day.Id);
+            var fileName = existing != null ? existing.FileName : "track_slopes_" + new string(day.Id.Where(char.IsLetterOrDigit).ToArray()) + ArchivedSessionExtension;
+            var first = day.Samples[0].UtcTimestamp;
+            var last = day.Samples[day.Samples.Count - 1].UtcTimestamp;
+            var payload = new ArchivedTrackSession { StartUtc = first, EndUtc = last, Samples = day.Samples };
+            await Task.Run(() => ArchiveSessionXmlAtomically(fileName, payload));
+
+            var item = existing;
+            if (item == null)
+            {
+                AddArchivedTrackItem(fileName, first, last, day.Samples.Count, day.Samples, null, day.Mode);
+                item = ArchivedTracks[0];
+                item.Label = string.IsNullOrWhiteSpace(day.Label) ? null : day.Label;
+            }
+            else
+            {
+                item.StartUtc = first;
+                item.EndUtc = last;
+                item.PointCount = day.Samples.Count;
+                item.Mode = day.Mode;
+                FillBasicStats(item, day.Samples);
+                item.StatsReady = !RecordingModes.UsesRunAnalysis(item.Mode);
+                item.AnalyzerVersion = 0;
+                item.RaiseStatsChanged();
+            }
+
+            item.Equipment = string.IsNullOrWhiteSpace(day.Equipment) ? null : day.Equipment;
+            item.SnowConditions = string.IsNullOrWhiteSpace(day.SnowConditions) ? null : day.SnowConditions;
+            item.Notes = string.IsNullOrWhiteSpace(day.Notes) ? null : day.Notes.Trim();
+            MarkSlopes(item, day.Id, day.Version, true);
+            return item;
         }
 
         public void SetArchivedTrackLabel(ArchivedTrackItem item, string label)
@@ -1992,6 +2491,21 @@ namespace GpxSkiTracker.ViewModels
             dispatcher.BeginInvoke(() => AddSample(coordinate, utcTimestamp, timezoneOffsetMinutes, fixTimestampUtc));
         }
 
+        private void SlowLocator_PositionChanged(Windows.Devices.Geolocation.Geolocator sender, Windows.Devices.Geolocation.PositionChangedEventArgs args)
+        {
+            var c = args.Position.Coordinate;
+            var p = c.Point.Position;
+            var coordinate = new GeoCoordinate(p.Latitude, p.Longitude, p.Altitude, c.Accuracy, c.AltitudeAccuracy ?? double.NaN, c.Speed ?? double.NaN, c.Heading ?? double.NaN);
+            var utcTimestamp = DateTime.UtcNow;
+            var fixTimestampUtc = c.Timestamp.UtcDateTime;
+            var timezoneOffsetMinutes = (int)DateTimeOffset.Now.Offset.TotalMinutes;
+            dispatcher.BeginInvoke(() =>
+            {
+                AddSample(coordinate, utcTimestamp, timezoneOffsetMinutes, fixTimestampUtc);
+                NotifyPropertyChanged("IsDataLoaded");
+            });
+        }
+
         private void Watcher_StatusChanged(object sender, GeoPositionStatusChangedEventArgs e)
         {
             dispatcher.BeginInvoke(() => NotifyPropertyChanged("IsDataLoaded"));
@@ -2007,6 +2521,8 @@ namespace GpxSkiTracker.ViewModels
             try
             {
                 CaptureBatteryReading();
+                RefreshLiveTile(false);
+                TickBeacon();
                 await TryRefreshForegroundAnalysisAsync();
                 if (TrackingStatus != TrackingSessionStatus.Stopped)
                 {
@@ -2213,6 +2729,41 @@ namespace GpxSkiTracker.ViewModels
             {
                 buffer.Add(reading.Timestamp.UtcTicks / TimeSpan.TicksPerMillisecond, reading.AccelerationX, reading.AccelerationY, reading.AccelerationZ);
             }
+
+            if (reading != null)
+            {
+                // the shaking of the phone since the last sample (see TakeVibration)
+                var m = Math.Sqrt(reading.AccelerationX * reading.AccelerationX + reading.AccelerationY * reading.AccelerationY + reading.AccelerationZ * reading.AccelerationZ);
+                lock (vibrationGate)
+                {
+                    vibrationCount++;
+                    vibrationSum += m;
+                    vibrationSumSq += m * m;
+                }
+            }
+        }
+
+        private readonly object vibrationGate = new object();
+        private int vibrationCount;
+        private double vibrationSum, vibrationSumSq;
+
+        /// <summary>
+        /// Spread (g) of the size of the acceleration over all readings since the last sample (10 a second, 50 with the motion log): how much
+        /// the phone shakes, which tells a run on snow from a ride on a lift (docs\analyzer\ANALYZER-V2-PLAN.md). Null with too few readings.
+        /// </summary>
+        private double? TakeVibration()
+        {
+            lock (vibrationGate)
+            {
+                var n = vibrationCount;
+                var mean = n > 0 ? vibrationSum / n : 0;
+                var variance = n > 0 ? vibrationSumSq / n - mean * mean : 0;
+                vibrationCount = 0;
+                vibrationSum = 0;
+                vibrationSumSq = 0;
+                if (n < 4) return null;
+                return Math.Round(Math.Sqrt(Math.Max(0, variance)), 4);
+            }
         }
 
         private void TryReadAcceleration(out double? x, out double? y, out double? z)
@@ -2385,6 +2936,7 @@ namespace GpxSkiTracker.ViewModels
 
             var previousSample = Samples.Count > 0 ? Samples[Samples.Count - 1] : null;
             sample.IsRepeat = previousSample != null && IsSameFix(previousSample, sample);
+            if (!sample.IsRepeat) sample.AccelVibrationG = TakeVibration();   // a repeated fix keeps collecting for the next real one
 
             Samples.Add(sample);
             lastSampleRecordedUtc = utcTimestamp;
@@ -2518,6 +3070,11 @@ namespace GpxSkiTracker.ViewModels
                         xmlWriter.WriteElementString("gpxtrk", "accelZ", "urn:gpxski-tracker:extensions", sample.AccelerationZ.Value.ToString(CultureInfo.InvariantCulture));
                     }
 
+                    if (sample.AccelVibrationG.HasValue)
+                    {
+                        xmlWriter.WriteElementString("gpxtrk", "vibration", "urn:gpxski-tracker:extensions", sample.AccelVibrationG.Value.ToString(CultureInfo.InvariantCulture));
+                    }
+
                     xmlWriter.WriteElementString("gpxtrk", "timezoneMinutes", "urn:gpxski-tracker:extensions", sample.TimezoneOffsetMinutes.ToString(CultureInfo.InvariantCulture));
                     if (!string.IsNullOrWhiteSpace(sample.ColorHex))
                     {
@@ -2626,6 +3183,11 @@ namespace GpxSkiTracker.ViewModels
                 return;
             }
 
+            if (!RecordingModes.UsesRunAnalysis(currentMode))
+            {
+                return;   // the plain logger does no run analysis (saves battery and CPU)
+            }
+
             liveAutoAnalysisTimer = new DispatcherTimer();
             liveAutoAnalysisTimer.Interval = TimeSpan.FromSeconds(LiveAutoAnalysisIntervalSeconds);
             liveAutoAnalysisTimer.Tick += async (s, e) =>
@@ -2637,6 +3199,12 @@ namespace GpxSkiTracker.ViewModels
                     if (!awake)
                     {
                         Debug.WriteLine("LiveAutoAnalysis: skipping analysis because device appears to be asleep / screen off.");
+                        return;
+                    }
+
+                    if (GpxSkiTracker.Analysis.AnalysisService.UseV2)
+                    {
+                        LiveAnalysisSafetyTick();   // V2 runs after state changes (see MaybeRunLiveAnalysis), this is only the safety net
                         return;
                     }
 
@@ -2682,8 +3250,6 @@ namespace GpxSkiTracker.ViewModels
             var analysisStart = DateTime.Now;
             dispatcher.BeginInvoke(() => { LastAnalysisTimeText = analysisStart.ToString("yyyy-MM-dd HH:mm:ss"); });
 
-            // update live tile early so user sees progress even if analyzer finds nothing
-            try { UpdateLiveTile("Aktualizace"); } catch { }
 
             if (Samples.Count < 1)
             {
@@ -2695,6 +3261,10 @@ namespace GpxSkiTracker.ViewModels
 
             int overlapSeconds;
             int startIdx = ComputeIncrementalStartIndex(Samples, ArchivedTrackAnalysisSections.ToList(), out overlapSeconds);
+            if (GpxSkiTracker.Analysis.AnalysisService.UseV2)
+            {
+                startIdx = 0;   // the new analyzer is fast enough to take the whole session and needs no stitching
+            }
 
             if (startIdx >= Samples.Count)
             {
@@ -2721,7 +3291,10 @@ namespace GpxSkiTracker.ViewModels
                     AccuracyMeters = sample.AccuracyMeters,
                     UtcTimestamp = sample.UtcTimestamp,
                     TimezoneOffsetMinutes = sample.TimezoneOffsetMinutes,
-                    ColorHex = sample.ColorHex
+                    ColorHex = sample.ColorHex,
+                SpeedMps = sample.SpeedMetersPerSecond,
+                CourseDeg = sample.CourseDegrees,
+                IsRepeat = sample.IsRepeat
                 })
                 .ToList();
 
@@ -2741,7 +3314,7 @@ namespace GpxSkiTracker.ViewModels
                 });
             });
 
-            var result = await Task.Run(() => skiRunAnalyzer.Analyze(points, "CURRENT_SESSION", AnalysisOptions.CreateDefault(), progressHandler));
+            var result = await Task.Run(() => GpxSkiTracker.Analysis.AnalysisService.Analyze(points, currentMode, "CURRENT_SESSION", progressHandler));
 
             if (result == null || result.Sections == null || result.Sections.Count == 0)
             {
@@ -2751,10 +3324,12 @@ namespace GpxSkiTracker.ViewModels
 
             Debug.WriteLine(string.Format(CultureInfo.InvariantCulture, "AnalyzeLiveSessionIncrementalAsync: analyzer returned {0} sections", result.Sections.Count));
 
-            var merged = MergeIncrementalSections(
-                ArchivedTrackAnalysisSections.ToList(),
-                result.Sections.ToList(),
-                overlapSeconds);
+            var merged = GpxSkiTracker.Analysis.AnalysisService.UseV2
+                ? result.Sections.ToList()
+                : MergeIncrementalSections(
+                    ArchivedTrackAnalysisSections.ToList(),
+                    result.Sections.ToList(),
+                    overlapSeconds);
 
             var fullPoints = Samples
                 .Where(sample => sample != null)
@@ -2766,15 +3341,19 @@ namespace GpxSkiTracker.ViewModels
                     AccuracyMeters = sample.AccuracyMeters,
                     UtcTimestamp = sample.UtcTimestamp,
                     TimezoneOffsetMinutes = sample.TimezoneOffsetMinutes,
-                    ColorHex = sample.ColorHex
+                    ColorHex = sample.ColorHex,
+                SpeedMps = sample.SpeedMetersPerSecond,
+                CourseDeg = sample.CourseDegrees,
+                IsRepeat = sample.IsRepeat
                 })
                 .ToList();
 
             List<SlopeDefinition> detectedSlopes = null;
             List<LiftDefinition> detectedLifts = null;
-            if (loadedResort != null && fullPoints.Count > 1)
+            var resortForFull = fullPoints.Count > 1 ? ResortForPoints(fullPoints) : null;
+            if (resortForFull != null)
             {
-                skiRunAnalyzer.DetectSlopesAndLifts(fullPoints, loadedResort, out detectedSlopes, out detectedLifts);
+                skiRunAnalyzer.DetectSlopesAndLifts(fullPoints, resortForFull, out detectedSlopes, out detectedLifts);
             }
 
             var mergedResult = new SkiRunAnalysisResult
@@ -2835,6 +3414,13 @@ namespace GpxSkiTracker.ViewModels
 
         public async Task HandleAppActivatedAsync()
         {
+            if (GpxSkiTracker.Analysis.AnalysisService.UseV2)
+            {
+                screenLocked = false;
+                MaybeRunLiveAnalysis(false);
+                return;
+            }
+
             foregroundAnalysisRefreshRequested = true;
             await TryRefreshForegroundAnalysisAsync();
         }
@@ -3015,239 +3601,312 @@ namespace GpxSkiTracker.ViewModels
             return merged;
         }
 
-        private void UpdateLiveTile(string statusText = null)
+        // ---- live tile (docs\ui\LIVE-TILE-PLAN.md): the numbers are gathered here, Tiles\TileContent decides what the tile says ----
+
+        private readonly GpxSkiTracker.Analysis.V2.LiveStateDetector liveDetector = new GpxSkiTracker.Analysis.V2.LiveStateDetector();
+        private DateTime liveResortLookupUtc = DateTime.MinValue;
+        private GpxSkiTracker.Analysis.V2.ResortContext liveResort;
+
+        /// <summary>What the skier is doing now (ski and skialps while recording), from the last minute of the track; Unknown otherwise.</summary>
+        public GpxSkiTracker.Analysis.V2.LiveState LiveState { get { return liveDetector.Current; } }
+
+        private void UpdateLiveState(DateTime now)
         {
+            if (TrackingStatus != TrackingSessionStatus.Running || !RecordingModes.UsesRunAnalysis(currentMode) || Samples.Count < 5)
+            {
+                return;
+            }
+
+            var from = Math.Max(Math.Max(0, CurrentSessionStartIndex), Samples.Count - 150);
+            var tail = new List<GpsSample>();
+            for (var i = from; i < Samples.Count; i++) tail.Add(Samples[i]);
+            var points = ToTrackPoints(tail);
+            if ((now - liveResortLookupUtc) > TimeSpan.FromMinutes(5) || (liveResort == null && (now - liveResortLookupUtc) > TimeSpan.FromSeconds(60)))
+            {
+                liveResortLookupUtc = now;
+                try { liveResort = GpxSkiTracker.Analysis.AnalysisService.ContextFor(points); }
+                catch (Exception ex) { Debug.WriteLine("live resort: " + ex.Message); liveResort = null; }
+            }
+
+            liveDetector.Resort = liveResort;
+            liveDetector.Update(points, now);
+            var kind = liveDetector.Current.Kind;
+            if (kind != lastLiveKind)
+            {
+                lastLiveKind = kind;
+                liveAnalysisDirty = true;
+                MaybeRunLiveAnalysis(false);
+            }
+        }
+
+        // ---- live analysis of the day (analyzer V2) ----
+        // The runs and the vertical of the day change only when a run ends, so the day is analysed after a change of the live state (and at
+        // the latest every LiveAnalysisSafetyMinutes when new points came), not every minute. Nothing runs while the screen is locked: the
+        // change waits and is analysed when the screen comes back (the Record page shows "probiha analyza" meanwhile). Only the part of the
+        // day after a stable cut (30+ min and two runs back) is analysed again (IncrementalDayAnalyzer), and the lift-line test per point is
+        // remembered (LiftProximityCache). In the background the screen state is unknown, so the analysis runs after state changes there
+        // (about once per run, a few tens of minutes of points) to keep the tile right.
+
+        private const int LiveAnalysisSafetyMinutes = 10;
+        private readonly GpxSkiTracker.Analysis.V2.IncrementalDayAnalyzer liveDay = new GpxSkiTracker.Analysis.V2.IncrementalDayAnalyzer();
+        private readonly GpxSkiTracker.Analysis.V2.LiftProximityCache liveNearCache = new GpxSkiTracker.Analysis.V2.LiftProximityCache();
+        private GpxSkiTracker.Analysis.V2.LiveKind lastLiveKind = GpxSkiTracker.Analysis.V2.LiveKind.Unknown;
+        private RecordingMode liveDayMode = RecordingMode.Ski;
+        private bool liveAnalysisDirty = true;
+        private bool liveAnalysisRunning;
+        private bool liveAnalysisFullWanted;
+        private bool screenLocked;
+        private DateTime lastLiveAnalysisUtc = DateTime.MinValue;
+        private int lastLiveAnalysisCount;
+
+        /// <summary>The numbers of the day are being computed or wait for it (the Record and Finish pages show a placeholder).</summary>
+        public bool LiveAnalysisPending
+        {
+            get { return liveAnalysisRunning || liveAnalysisDirty; }
+        }
+
+        /// <summary>Raised on the UI thread when a live analysis finished (ArchivedTrackAnalysisSections holds the day).</summary>
+        public event Action LiveAnalysisCompleted;
+
+        /// <summary>From the frame: the lock screen came (true) or went (false).</summary>
+        public void SetScreenLocked(bool locked)
+        {
+            screenLocked = locked;
+            if (!locked) MaybeRunLiveAnalysis(false);
+        }
+
+        /// <summary>The Finish page: the whole day once, exactly as the diary will compute it.</summary>
+        public void RequestFullLiveAnalysis()
+        {
+            liveAnalysisFullWanted = true;
+            liveAnalysisDirty = true;
+            MaybeRunLiveAnalysis(true);
+        }
+
+        private void LiveAnalysisSafetyTick()
+        {
+            if (Samples.Count > lastLiveAnalysisCount && (DateTime.UtcNow - lastLiveAnalysisUtc) > TimeSpan.FromMinutes(LiveAnalysisSafetyMinutes))
+            {
+                liveAnalysisDirty = true;
+            }
+
+            MaybeRunLiveAnalysis(false);
+        }
+
+        private async void MaybeRunLiveAnalysis(bool force)
+        {
+            if (!GpxSkiTracker.Analysis.AnalysisService.UseV2 || TrackingStatus == TrackingSessionStatus.Stopped
+                || !RecordingModes.UsesRunAnalysis(currentMode) || Samples == null || Samples.Count < 2)
+            {
+                return;
+            }
+
+            if (liveAnalysisRunning || !liveAnalysisDirty || (screenLocked && !force))
+            {
+                return;   // a running analysis looks at the flag again when it ends
+            }
+
+            liveAnalysisRunning = true;
+            liveAnalysisDirty = false;
+            NotifyPropertyChanged("LiveAnalysisPending");
+            if (liveAnalysisFullWanted || liveDayMode != currentMode)
+            {
+                liveDay.Reset();
+                liveAnalysisFullWanted = false;
+            }
+
+            liveDayMode = currentMode;
+            var mode = currentMode;
+            var snapshot = Samples.ToList();
+            List<SkiSection> sections = null;
+            var clock = Stopwatch.StartNew();
             try
             {
-                double totalMeters = 0.0;
-                if (ArchivedTrackAnalysisSections != null && ArchivedTrackAnalysisSections.Count > 0)
-                {
-                    totalMeters = ArchivedTrackAnalysisSections.Sum(s => s.DistanceMeters);
-                }
-
-                string kmText = string.Format(CultureInfo.InvariantCulture, "{0:0.0} km", totalMeters / 1000.0);
-
-                TimeSpan totalDuration = TimeSpan.Zero;
-                if (ArchivedTrackAnalysisSections != null && ArchivedTrackAnalysisSections.Count > 0)
-                {
-                    var first = ArchivedTrackAnalysisSections.First().StartUtc;
-                    var last = ArchivedTrackAnalysisSections.Last().EndUtc;
-                    totalDuration = last - first;
-                    if (totalDuration < TimeSpan.Zero) totalDuration = TimeSpan.Zero;
-                }
-
-                string timeText = string.Format(CultureInfo.InvariantCulture, "{0}h {1:00}m", (int)totalDuration.TotalHours, totalDuration.Minutes);
-
-                int upCount = ArchivedTrackAnalysisSections?.Count(s => s.Type == SkiSectionType.Uphill) ?? 0;
-                int downCount = ArchivedTrackAnalysisSections?.Count(s => s.Type == SkiSectionType.Downhill) ?? 0;
-
-                int sampleCount = Samples?.Count ?? 0;
-                string sampleCountText = string.Format(CultureInfo.InvariantCulture, "{0} bodu", sampleCount);
-                string recordingDurationText = string.Format(CultureInfo.InvariantCulture, "{0}h {1:00}m", 0, 0);
-                if (Samples != null && Samples.Count > 1)
-                {
-                    var first = Samples.First().UtcTimestamp;
-                    var last = Samples.Last().UtcTimestamp;
-                    var dur = last - first;
-                    if (dur < TimeSpan.Zero) dur = TimeSpan.Zero;
-                    recordingDurationText = string.Format(CultureInfo.InvariantCulture, "{0}h {1:00}m", (int)dur.TotalHours, dur.Minutes);
-                }
-
-                dispatcher.BeginInvoke(() => RenderLiveTileImage(kmText, timeText, upCount, downCount, sampleCount, sampleCountText, recordingDurationText, statusText));
+                sections = await Task.Run(() => liveDay.Analyze(ToTrackPoints(snapshot),
+                    part => GpxSkiTracker.Analysis.AnalysisService.Analyze(part, mode, "CURRENT_SESSION", null, liveNearCache).Sections));
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Debug.WriteLine("live analysis failed: " + ex.Message);
+            }
+
+            clock.Stop();
+            LastLiveAnalysisMilliseconds = clock.ElapsedMilliseconds;
+            LastLiveAnalysisPoints = liveDay.LastAnalyzedCount;
+            liveAnalysisRunning = false;
+            lastLiveAnalysisUtc = DateTime.UtcNow;
+            lastLiveAnalysisCount = snapshot.Count;
+            if (sections != null)
+            {
+                ArchivedTrackAnalysisSections.Clear();
+                foreach (var section in sections) ArchivedTrackAnalysisSections.Add(section);
+                lastFullAnalysisUtc = DateTime.UtcNow;
+            }
+
+            NotifyPropertyChanged("LiveAnalysisPending");
+            var completed = LiveAnalysisCompleted;
+            if (completed != null) completed();
+            RefreshLiveTile(false);
+
+            if (liveAnalysisDirty)
+            {
+                MaybeRunLiveAnalysis(liveAnalysisFullWanted);   // something happened while it ran
+            }
+        }
+
+        /// <summary>For Nastaveni - Ladeni: how long the last live analysis took and how many points it went through.</summary>
+        public long LastLiveAnalysisMilliseconds { get; private set; }
+        public int LastLiveAnalysisPoints { get; private set; }
+
+        private DateTime lastTileResortLookupUtc = DateTime.MinValue;
+        private string lastTileResortName;
+
+        /// <summary>The altitude of the session in <paramref name="buckets"/> equal parts of its time (mean of each part, empty parts take the previous value).</summary>
+        private double[] AltitudeProfile(int start, int buckets)
+        {
+            var first = Samples[start].UtcTimestamp;
+            var total = (Samples[Samples.Count - 1].UtcTimestamp - first).TotalSeconds;
+            if (total < 60) return null;
+            var sum = new double[buckets];
+            var count = new int[buckets];
+            for (var i = start; i < Samples.Count; i++)
+            {
+                var s = Samples[i];
+                if (s.IsRepeat || !s.Altitude.HasValue) continue;
+                var b = Math.Min(buckets - 1, (int)((s.UtcTimestamp - first).TotalSeconds / total * buckets));
+                sum[b] += s.Altitude.Value;
+                count[b]++;
+            }
+
+            var result = new List<double>();
+            double previous = double.NaN;
+            for (var b = 0; b < buckets; b++)
+            {
+                if (count[b] > 0) previous = sum[b] / count[b];
+                if (!double.IsNaN(previous)) result.Add(previous);
+            }
+
+            return result.Count >= 5 ? result.ToArray() : null;
+        }
+
+        private void UpdateLiveTile(string statusText = null)
+        {
+            RefreshLiveTile(false);
+        }
+
+        /// <summary>Location sharing with Slopes friends: hands the newest real fix to the beacon, which sends it every 3 minutes.</summary>
+        private void TickBeacon()
+        {
+            if (TrackingStatus == TrackingSessionStatus.Stopped || !GpxSkiTracker.Slopes.SlopesAccount.LocationShare) return;
+            var start = Math.Max(0, CurrentSessionStartIndex);
+            for (var i = Samples.Count - 1; i >= start && i > Samples.Count - 300; i--)
+            {
+                var s = Samples[i];
+                if (s.IsRepeat) continue;
+                GpxSkiTracker.Slopes.SlopesBeacon.Tick(s.Latitude, s.Longitude, s.Altitude, s.CourseDegrees, s.UtcTimestamp,
+                    TrackingStatus == TrackingSessionStatus.Paused);
+                return;
+            }
         }
 
         private void ClearLiveTile()
         {
-            try
-            {
-                using (var iso = IsolatedStorageFile.GetUserStoreForApplication())
-                {
-                    // Delete old tile files
-                    try
-                    {
-                        var oldFiles = iso.GetFileNames("Shared/ShellContent/LiveTile_*.png");
-                        foreach (var oldFile in oldFiles)
-                        {
-                            iso.DeleteFile("Shared/ShellContent/" + oldFile);
-                        }
-                    }
-                    catch { }
-
-                    // Reset tile to default (no background image, no count)
-                    var primary = ShellTile.ActiveTiles.FirstOrDefault();
-                    if (primary != null)
-                    {
-                        var data = new StandardTileData
-                        {
-                            BackgroundImage = new Uri("", UriKind.Relative),
-                            Count = 0
-                        };
-                        try { primary.Update(data); } catch { }
-                    }
-                }
-            }
-            catch { }
+            dispatcher.BeginInvoke(() => GpxSkiTracker.Tiles.LiveTileService.ShowIdle());
         }
 
-        private void RenderLiveTileImage(string kmText, string timeText, int upCount, int downCount, int sampleCount, string sampleCountText, string recordingDurationText, string statusText)
+        /// <summary>Recomputes the tile; unchanged content is not rewritten (at most once a minute, at once when the state changes or force is set).</summary>
+        public void RefreshLiveTile(bool force)
         {
-            try
+            dispatcher.BeginInvoke(() =>
             {
-                const int tileWidth = 336;
-                const int tileHeight = 336;
-
-                // For sections we render four separate lines (km, time, up, down).
-                bool hasSections = (upCount + downCount) > 0;
-
-                // Create WriteableBitmap using WriteableBitmapEx
-                var wb = BitmapFactory.New(tileWidth, tileHeight);
-
-                // Fill with accent color
-                var accent = Color.FromArgb(255, 0x1F, 0x76, 0xD2);
-                using (wb.GetBitmapContext())
+                try
                 {
-                    wb.Clear(accent);
-
-                    // Load Mii.png into a WriteableBitmap via WriteableBitmapEx FromResource when possible and blit it
-                    try
+                    if (TrackingStatus == TrackingSessionStatus.Stopped)
                     {
-                        WriteableBitmap miiWb = TryLoadMiiBitmap();
-                        if (miiWb != null)
-                        {
-                            Debug.WriteLine("RenderLiveTileImage: Mii.png loaded successfully, blitting to tile");
+                        liveDetector.Reset();
+                        GpxSkiTracker.Tiles.LiveTileService.ShowIdle();
+                        return;
+                    }
 
-                            double scale = Math.Min((double)tileWidth / miiWb.PixelWidth, (double)tileHeight / miiWb.PixelHeight);
-                            if (scale > 1.0)
+                    var now = DateTime.UtcNow;
+                    UpdateLiveState(now);
+                    LiveStats.Update(Samples, CurrentSessionStartIndex, now);
+                    var st = LiveStats;
+                    var input = new GpxSkiTracker.Tiles.TileInput
+                    {
+                        Mode = currentMode,
+                        State = pendingFinish ? GpxSkiTracker.Tiles.TileState.PendingSave
+                              : TrackingStatus == TrackingSessionStatus.Paused ? GpxSkiTracker.Tiles.TileState.Paused
+                              : GpxSkiTracker.Tiles.TileState.Recording,
+                        DistanceMeters = st.DistanceMeters,
+                        ActiveTime = st.ActiveTime,
+                        AscentMeters = st.AscentMeters,
+                        DescentMeters = st.DescentMeters,
+                        AltitudeNow = st.CurrentAltitude,
+                        MaxSpeedMetersPerSecond = st.MaxSpeedMetersPerSecond,
+                        Points = st.SampleCount,
+                        GpsIntervalSeconds = RecordingModes.GpsIntervalSeconds(currentMode)
+                    };
+
+                    GpsSample first = null, lastReal = null;
+                    var start = Math.Max(0, CurrentSessionStartIndex);
+                    if (Samples.Count > start)
+                    {
+                        first = Samples[start];
+                        for (var i = Samples.Count - 1; i >= start && i > Samples.Count - 300; i--)
+                        {
+                            if (!Samples[i].IsRepeat) { lastReal = Samples[i]; break; }
+                        }
+                    }
+
+                    if (first != null)
+                    {
+                        var end = TrackingStatus == TrackingSessionStatus.Running ? now : Samples[Samples.Count - 1].UtcTimestamp;
+                        input.Elapsed = end > first.UtcTimestamp ? end - first.UtcTimestamp : TimeSpan.Zero;
+                    }
+
+                    if (lastReal != null)
+                    {
+                        input.AccuracyMeters = lastReal.AccuracyMeters;
+                        input.LastFixLocalTime = lastReal.UtcTimestamp.AddMinutes(lastReal.TimezoneOffsetMinutes).ToString("H:mm", CultureInfo.InvariantCulture);
+                        input.SecondsSinceFix = (now - lastReal.UtcTimestamp).TotalSeconds;
+                        input.NoSignal = TrackingStatus == TrackingSessionStatus.Running
+                            && input.SecondsSinceFix > Math.Max(60, 3 * input.GpsIntervalSeconds);
+                    }
+
+                    if (currentMode == RecordingMode.SkiTouring && Samples.Count > start + 5)
+                    {
+                        input.Profile = AltitudeProfile(start, 48);
+                    }
+
+                    if (RecordingModes.UsesRunAnalysis(currentMode))
+                    {
+                        var sections = ArchivedTrackAnalysisSections == null ? new List<SkiSection>() : ArchivedTrackAnalysisSections.ToList();
+                        var runs = sections.Where(x => x.Type == SkiSectionType.Downhill).ToList();
+                        input.Runs = runs.Count;
+                        input.VerticalMeters = runs.Count > 0 ? runs.Sum(x => x.EffectiveVerticalMeters) : st.DescentMeters;
+
+                        if (lastReal != null && (now - lastTileResortLookupUtc) > TimeSpan.FromMinutes(5))
+                        {
+                            lastTileResortLookupUtc = now;
+                            try
                             {
-                                scale = 1.0;
+                                var entry = GpxSkiTracker.Resorts.ResortService.FindContaining(lastReal.Latitude, lastReal.Longitude);
+                                lastTileResortName = entry != null ? entry.Name : null;
                             }
-
-                            var targetWidth = Math.Max(1, (int)(miiWb.PixelWidth * scale));
-                            var targetHeight = Math.Max(1, (int)(miiWb.PixelHeight * scale));
-                            var offsetX = ((tileWidth - targetWidth) / 2) + 40;
-                            var offsetY = (tileHeight - targetHeight) / 2;
-
-                            wb.Blit(new Point(offsetX, offsetY), miiWb, new Rect(0, 0, miiWb.PixelWidth, miiWb.PixelHeight), Colors.White, WriteableBitmapExtensions.BlendMode.Alpha);
+                            catch { lastTileResortName = null; }
                         }
-                    }
-                    catch (Exception ex)
-                    {
-                        Debug.WriteLine("RenderLiveTileImage: failed to blit Mii: " + ex.Message);
+                        input.ResortName = lastTileResortName;
+                        input.Live = TrackingStatus == TrackingSessionStatus.Running ? liveDetector.Current : null;
                     }
 
-                    // Draw text by rendering a Canvas to a temporary WriteableBitmap and blitting it
-                    try
-                    {
-                        var textCanvas = new Canvas
-                        {
-                            Width = tileWidth,
-                            Height = tileHeight,
-                            Background = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0))
-                        };
-
-                        // smaller left margin and tighter vertical spacing
-                        const double left = 6.0;
-                        const double top = 4.0;
-                        const double spacing = 2.0;
-                        const double fontSize = 46.0;
-                        const double smallFont = 42.0;
-
-                        var tbKm2 = new TextBlock { Text = hasSections ? kmText : sampleCountText, FontSize = fontSize, FontWeight = FontWeights.Normal, Foreground = new SolidColorBrush(Colors.White) };
-                        Canvas.SetLeft(tbKm2, left); Canvas.SetTop(tbKm2, top); textCanvas.Children.Add(tbKm2);
-
-                        if (hasSections)
-                        {
-                            // Four separate lines: km, time, up, down (arrows)
-                            var tbTime2 = new TextBlock { Text = timeText, FontSize = fontSize, Foreground = new SolidColorBrush(Colors.White) };
-                            Canvas.SetLeft(tbTime2, left); Canvas.SetTop(tbTime2, top + fontSize + spacing); textCanvas.Children.Add(tbTime2);
-
-                            var tbUp = new TextBlock { Text = string.Format(CultureInfo.InvariantCulture, "▲ {0}", upCount), FontSize = smallFont, Foreground = new SolidColorBrush(Colors.White) };
-                            Canvas.SetLeft(tbUp, left); Canvas.SetTop(tbUp, top + (fontSize + spacing) * 2); textCanvas.Children.Add(tbUp);
-
-                            var tbDown = new TextBlock { Text = string.Format(CultureInfo.InvariantCulture, "▼ {0}", downCount), FontSize = smallFont, Foreground = new SolidColorBrush(Colors.White) };
-                            Canvas.SetLeft(tbDown, left); Canvas.SetTop(tbDown, top + (fontSize + spacing) * 3); textCanvas.Children.Add(tbDown);
-                        }
-                        else
-                        {
-                            // no sections: show recording duration instead of the middle time to avoid duplication
-                            var tbRec = new TextBlock { Text = recordingDurationText, FontSize = fontSize, Foreground = new SolidColorBrush(Colors.White) };
-                            Canvas.SetLeft(tbRec, left); Canvas.SetTop(tbRec, top + fontSize + spacing); textCanvas.Children.Add(tbRec);
-                        }
-
-                        if (!string.IsNullOrWhiteSpace(statusText))
-                        {
-                            var tbStatus = new TextBlock
-                            {
-                                Text = statusText,
-                                FontSize = 24.0,
-                                FontWeight = FontWeights.Bold,
-                                Foreground = new SolidColorBrush(Colors.White)
-                            };
-                            tbStatus.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                            Canvas.SetLeft(tbStatus, Math.Max(6.0, tileWidth - tbStatus.DesiredSize.Width - 8.0));
-                            Canvas.SetTop(tbStatus, 6.0);
-                            textCanvas.Children.Add(tbStatus);
-                        }
-
-                        textCanvas.Measure(new Size(tileWidth, tileHeight));
-                        textCanvas.Arrange(new Rect(0, 0, tileWidth, tileHeight));
-
-                        var textWb = new WriteableBitmap(tileWidth, tileHeight);
-                        textWb.Render(textCanvas, null);
-                        textWb.Invalidate();
-
-                        // Blit the rendered text bitmap onto the main bitmap
-                        wb.Blit(new Point(0, 0), textWb, new Rect(0, 0, tileWidth, tileHeight), Colors.White, WriteableBitmapExtensions.BlendMode.Alpha);
-                    }
-                    catch (Exception ex)
-                    {
-                        Debug.WriteLine("RenderLiveTileImage: text render/blit failed: " + ex.Message);
-                    }
+                    GpxSkiTracker.Tiles.LiveTileService.Show(GpxSkiTracker.Tiles.TileContent.Build(input), force);
                 }
-
-                // Save to isolated storage with cache-busting
-                using (var iso = IsolatedStorageFile.GetUserStoreForApplication())
+                catch (Exception ex)
                 {
-                    if (!iso.DirectoryExists("Shared")) iso.CreateDirectory("Shared");
-                    if (!iso.DirectoryExists("Shared/ShellContent")) iso.CreateDirectory("Shared/ShellContent");
-
-                    string timestamp = DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture);
-                    string path = "Shared/ShellContent/LiveTile_" + timestamp + ".png";
-
-                    // Delete old tiles
-                    try
-                    {
-                        var oldFiles = iso.GetFileNames("Shared/ShellContent/LiveTile_*.png");
-                        foreach (var oldFile in oldFiles)
-                        {
-                            iso.DeleteFile("Shared/ShellContent/" + oldFile);
-                        }
-                    }
-                    catch { }
-
-                    using (var stream = iso.CreateFile(path))
-                    {
-                        wb.SaveJpeg(stream, tileWidth, tileHeight, 0, 100);
-                    }
-
-                    var primary = ShellTile.ActiveTiles.FirstOrDefault();
-                    if (primary != null)
-                    {
-                        var data = new StandardTileData
-                        {
-                            BackgroundImage = new Uri("isostore:/Shared/ShellContent/LiveTile_" + timestamp + ".png", UriKind.Absolute),
-                            Count = 0
-                        };
-                        try { primary.Update(data); } catch { }
-                    }
+                    Debug.WriteLine("RefreshLiveTile: " + ex.Message);
                 }
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine("RenderLiveTileImage error: " + ex.Message);
-            }
+            });
         }
 
         private void NotifyPropertyChanged(String propertyName)
@@ -3256,42 +3915,6 @@ namespace GpxSkiTracker.ViewModels
             if (null != handler)
             {
                 handler(this, new PropertyChangedEventArgs(propertyName));
-            }
-        }
-
-        private WriteableBitmap TryLoadMiiBitmap()
-        {
-            try
-            {
-                var assembly = typeof(MainViewModel).Assembly;
-                var resourceName = assembly.GetManifestResourceNames()
-                    .FirstOrDefault(name => name.EndsWith("Resources.Mii.png", StringComparison.OrdinalIgnoreCase) ||
-                                            name.EndsWith("Resources/Mii.png", StringComparison.OrdinalIgnoreCase) ||
-                                            name.EndsWith("Mii.png", StringComparison.OrdinalIgnoreCase));
-
-                if (string.IsNullOrWhiteSpace(resourceName))
-                {
-                    Debug.WriteLine("TryLoadMiiBitmap: embedded resource not found. Available: " + string.Join(", ", assembly.GetManifestResourceNames()));
-                    return null;
-                }
-
-                using (var stream = assembly.GetManifestResourceStream(resourceName))
-                {
-                    if (stream == null)
-                    {
-                        Debug.WriteLine("TryLoadMiiBitmap: GetManifestResourceStream returned null for " + resourceName);
-                        return null;
-                    }
-
-                    var bmp = new BitmapImage();
-                    bmp.SetSource(stream);
-                    return new WriteableBitmap(bmp);
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine("TryLoadMiiBitmap failed: " + ex.Message);
-                return null;
             }
         }
     }

@@ -1,0 +1,127 @@
+﻿<phone:PhoneApplicationPage
+    x:Class="GpxSkiTracker.ResortPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:phone="clr-namespace:Microsoft.Phone.Controls;assembly=Microsoft.Phone"
+    xmlns:shell="clr-namespace:Microsoft.Phone.Shell;assembly=Microsoft.Phone"
+    xmlns:map="clr-namespace:MapyCzWpSilverlight;assembly=MapyCzWpSilverlight"
+    xmlns:ctl="clr-namespace:GpxSkiTracker.Controls"
+    FontFamily="{StaticResource PhoneFontFamilyNormal}"
+    FontSize="{StaticResource PhoneFontSizeNormal}"
+    Foreground="White"
+    SupportedOrientations="Portrait" Orientation="Portrait"
+    shell:SystemTray.IsVisible="True" shell:SystemTray.Opacity="0">
+
+    <!-- Středisko (F7): lifts and runs on the map, and the state of the resort: open lifts, snow reported by the community, forecast, averages of users. -->
+    <Grid x:Name="LayoutRoot" Background="{StaticResource GstPageBrush}">
+        <map:MapyMapControl x:Name="Map" />
+
+        <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,40,12,0">
+            <Button x:Name="Btn3D" Click="Toggle3D_Click" Width="74" Height="74" Style="{StaticResource GstMapButton}">
+                <Image x:Name="Icon3D" Width="50" Stretch="Uniform"/>
+            </Button>
+            <Button x:Name="BtnStatus" Content="stav" Click="ToggleStatus_Click" Width="74" Height="74" Margin="0,16,0,0" Visibility="Collapsed"
+                    Style="{StaticResource GstMapButton}" FontSize="18"/>
+        </StackPanel>
+
+        <Grid x:Name="Panel" VerticalAlignment="Bottom" Background="{StaticResource GstPanelBrush}" Height="236">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="32"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <Grid x:Name="PanelHeader" Grid.Row="0" Background="{StaticResource GstSurfaceBrush}"
+                  MouseLeftButtonDown="PanelHeader_Down" MouseLeftButtonUp="PanelHeader_Up">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock x:Name="PanelChevron" Text="▲" FontSize="13" Margin="0,0,10,0" Foreground="{StaticResource GstSubtleBrush}"/>
+                    <TextBlock Text="stav, sníh, předpověď" Style="{StaticResource GstLabelText}" FontSize="15"/>
+                </StackPanel>
+            </Grid>
+
+            <StackPanel Grid.Row="1" Margin="24,8,24,10">
+                <TextBlock x:Name="NameText" FontSize="24" FontFamily="{StaticResource PhoneFontFamilySemiBold}" Foreground="{StaticResource GstTextBrush}" TextWrapping="Wrap"/>
+                <TextBlock x:Name="CountryText" Style="{StaticResource GstLabelText}"/>
+                <Grid Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <ctl:StatTile x:Name="LiftsTile" Grid.Column="0" Label="lanovky"/>
+                    <ctl:StatTile x:Name="RunsTile" Grid.Column="1" Label="sjezdovky"/>
+                    <ctl:StatTile x:Name="AltTile" Grid.Column="2" Label="převýšení" Unit="m"/>
+                </Grid>
+                <TextBlock x:Name="StatusText" Style="{StaticResource GstLabelText}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
+                <Button x:Name="DownloadButton" Style="{StaticResource GstButton}" Background="{StaticResource GstGoBrush}" Height="{StaticResource GstActionHeight}"
+                        Margin="0,8,0,0" Click="Download_Click" Visibility="Collapsed"/>
+            </StackPanel>
+
+            <ScrollViewer x:Name="DetailScroll" Grid.Row="2" Visibility="Collapsed">
+                <StackPanel Margin="24,0,24,28">
+
+                    <!-- operation -->
+                    <TextBlock Text="PROVOZ" Style="{StaticResource GstLabelText}" Margin="0,8,0,6"/>
+                    <Grid x:Name="OpsGrid" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <ctl:StatTile x:Name="OpsLifts" Grid.Column="0" Label="lanovky otevřeno"/>
+                        <ctl:StatTile x:Name="OpsRuns" Grid.Column="1" Label="sjezdovky otevřeno"/>
+                        <ctl:StatTile x:Name="OpsPercent" Grid.Column="2" Label="sjezdovek otevřeno" Unit="%"/>
+                    </Grid>
+                    <TextBlock x:Name="OpsNote" Style="{StaticResource GstBodyText}" FontSize="16" Margin="0,8,0,0"/>
+                    <TextBlock x:Name="OpsBreakdown" Style="{StaticResource GstLabelText}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    <StackPanel x:Name="LiftsPanel" Margin="0,8,0,0"/>
+                    <Button x:Name="StatusPageButton" Content="stránka střediska se stavem" Style="{StaticResource GstButton}" Height="{StaticResource GstTouchMin}"
+                            Margin="0,10,0,0" Click="StatusPage_Click" Visibility="Collapsed"/>
+
+                    <!-- snow reported by the community -->
+                    <TextBlock Text="SNÍH PODLE KOMUNITY" Style="{StaticResource GstLabelText}" Margin="0,26,0,6"/>
+                    <TextBlock x:Name="SnowText" Style="{StaticResource GstBodyText}"/>
+                    <TextBlock x:Name="SnowAsOf" Style="{StaticResource GstLabelText}" Margin="0,2,0,8"/>
+                    <ctl:SegmentedChoice x:Name="PeriodChoice" Options="48 h|7 dní|14 dní|30 dní" SelectionChanged="Period_Changed"/>
+                    <StackPanel x:Name="BarsPanel" Margin="0,10,0,0"/>
+                    <TextBlock x:Name="VotesSummary" Style="{StaticResource GstBodyText}" FontSize="16" Margin="0,6,0,0"/>
+
+                    <!-- forecast -->
+                    <TextBlock Text="PŘEDPOVĚĎ NOVÉHO SNĚHU" Style="{StaticResource GstLabelText}" Margin="0,26,0,6"/>
+                    <StackPanel x:Name="ForecastPanel"/>
+                    <TextBlock x:Name="ForecastNote" Style="{StaticResource GstLabelText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+
+                    <!-- community averages -->
+                    <TextBlock Text="PRŮMĚRNÝ DEN UŽIVATELŮ" Style="{StaticResource GstLabelText}" Margin="0,26,0,6"/>
+                    <Grid x:Name="AvgGrid">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <ctl:StatTile x:Name="A1" Grid.Row="0" Grid.Column="0" Label="vertikála" Unit="m" Margin="0,0,0,12"/>
+                        <ctl:StatTile x:Name="A2" Grid.Row="0" Grid.Column="1" Label="vzdálenost" Unit="km" Margin="0,0,0,12"/>
+                        <ctl:StatTile x:Name="A3" Grid.Row="0" Grid.Column="2" Label="jízd" Margin="0,0,0,12"/>
+                        <ctl:StatTile x:Name="A4" Grid.Row="1" Grid.Column="0" Label="na sjezdovkách"/>
+                        <ctl:StatTile x:Name="A5" Grid.Row="1" Grid.Column="1" Label="na lanovkách"/>
+                        <ctl:StatTile x:Name="A6" Grid.Row="1" Grid.Column="2" Label="prům. rychlost" Unit="km/h"/>
+                    </Grid>
+                    <TextBlock x:Name="AvgNote" Style="{StaticResource GstLabelText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+
+                    <!-- data and map -->
+                    <TextBlock Text="DATA A MAPA" Style="{StaticResource GstLabelText}" Margin="0,26,0,6"/>
+                    <StackPanel x:Name="Legend" Orientation="Horizontal" Visibility="Collapsed">
+                        <Rectangle Width="18" Height="6" Fill="#FF408CFA" VerticalAlignment="Center"/><TextBlock Text=" lehká   " Style="{StaticResource GstLabelText}"/>
+                        <Rectangle Width="18" Height="6" Fill="#FFEB4747" VerticalAlignment="Center"/><TextBlock Text=" střední   " Style="{StaticResource GstLabelText}"/>
+                        <Rectangle Width="18" Height="6" Fill="#FF1F1F1F" Stroke="White" StrokeThickness="1" VerticalAlignment="Center"/><TextBlock Text=" těžká   " Style="{StaticResource GstLabelText}"/>
+                        <Rectangle Width="18" Height="4" Fill="#FFF2F2F2" VerticalAlignment="Center"/><TextBlock Text=" lanovka" Style="{StaticResource GstLabelText}"/>
+                    </StackPanel>
+                    <TextBlock x:Name="InfoStatus" Style="{StaticResource GstLabelText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    <Button x:Name="RefreshButton" Content="obnovit stav" Style="{StaticResource GstButton}" Height="{StaticResource GstTouchMin}" Margin="0,10,0,0" Click="Refresh_Click"/>
+                    <Button x:Name="UpdateButton" Content="stáhnout znovu" Style="{StaticResource GstButton}" Height="{StaticResource GstTouchMin}" Margin="0,8,0,0" Click="Download_Click" Visibility="Collapsed"/>
+                    <Button x:Name="DeleteButton" Content="smazat stažená data" Style="{StaticResource GstButton}" Height="{StaticResource GstTouchMin}"
+                            Margin="0,8,0,0" Click="Delete_Click" Visibility="Collapsed"/>
+                    <TextBlock Style="{StaticResource GstLabelText}" TextWrapping="Wrap" Margin="0,10,0,0"
+                               Text="Sníh podle komunity, průměry a stav lanovek jsou data služby Slopes (část z oficiálních stránek středisek). Předpověď je od třetí strany. Údaje mohou být neúplné nebo zastaralé; vždy je uveden čas stavu."/>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</phone:PhoneApplicationPage>

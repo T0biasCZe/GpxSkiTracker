@@ -1,0 +1,130 @@
+﻿<phone:PhoneApplicationPage
+    x:Class="GpxSkiTracker.AccountPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:phone="clr-namespace:Microsoft.Phone.Controls;assembly=Microsoft.Phone"
+    xmlns:shell="clr-namespace:Microsoft.Phone.Shell;assembly=Microsoft.Phone"
+    xmlns:ctl="clr-namespace:GpxSkiTracker.Controls"
+    FontFamily="{StaticResource PhoneFontFamilyNormal}"
+    FontSize="{StaticResource PhoneFontSizeNormal}"
+    Foreground="White"
+    SupportedOrientations="Portrait" Orientation="Portrait"
+    shell:SystemTray.IsVisible="True" shell:SystemTray.Opacity="0">
+
+    <!-- Účet Slopes (docs\ui\ACCOUNT-PLAN.md): sign-in in steps (e-mail, then password or the way to one), the signed-in state with location sharing and friends. -->
+    <Grid x:Name="LayoutRoot" Background="{StaticResource GstPageBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="24,40,24,8">
+            <TextBlock Text="GPX SKI TRACKER" Style="{StaticResource GstAppTitleText}"/>
+            <TextBlock Text="účet slopes" Style="{StaticResource GstPageTitleText}"/>
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1">
+            <StackPanel Margin="24,0,24,24">
+                <ProgressBar x:Name="Busy" IsIndeterminate="False" Visibility="Collapsed" Margin="0,0,0,8"/>
+                <Border x:Name="MessageBorder" Background="{StaticResource GstSurfaceBrush}" Padding="12,8" Margin="0,0,0,12" Visibility="Collapsed">
+                    <TextBlock x:Name="MessageText" Style="{StaticResource GstBodyText}" FontSize="17" TextWrapping="Wrap"/>
+                </Border>
+
+                <!-- 1. e-mail -->
+                <StackPanel x:Name="EmailStep">
+                    <TextBlock Style="{StaticResource GstBodyText}" TextWrapping="Wrap" Margin="0,0,0,12"
+                               Text="Přihlas se účtem Slopes s e-mailem a heslem. Přihlášení přes Google nebo Apple tady nejde, ale i k takovému účtu si můžeš nastavit heslo."/>
+                    <TextBlock Text="E-MAIL" Style="{StaticResource GstLabelText}" Margin="0,0,0,2"/>
+                    <TextBox x:Name="EmailBox" InputScope="EmailSmtpAddress" KeyUp="EmailBox_KeyUp" Margin="-12,0,-12,0"/>
+                    <Button x:Name="ContinueButton" Content="pokračovat" Style="{StaticResource GstButton}" Click="Continue_Click" Margin="0,8,0,0"/>
+                </StackPanel>
+
+                <!-- 2a. password -->
+                <StackPanel x:Name="PasswordStep" Visibility="Collapsed">
+                    <TextBlock x:Name="PasswordEmail" Style="{StaticResource GstBodyText}" Margin="0,0,0,12"/>
+                    <TextBlock Text="HESLO" Style="{StaticResource GstLabelText}" Margin="0,0,0,2"/>
+                    <PasswordBox x:Name="PasswordBox" KeyUp="PasswordBox_KeyUp" Margin="-12,0,-12,0"/>
+                    <Button x:Name="SignInButton" Content="přihlásit" Style="{StaticResource GstButton}" Click="SignIn_Click" Margin="0,8,0,0"/>
+                    <Button Content="zapomenuté heslo" Style="{StaticResource GstButton}" Click="Forgot_Click" Margin="0,12,0,0"/>
+                    <Button Content="jiný e-mail" Style="{StaticResource GstButton}" Click="OtherEmail_Click" Margin="0,12,0,0"/>
+                </StackPanel>
+
+                <!-- 2b. account without a password (Google / Apple) -->
+                <StackPanel x:Name="NoPasswordStep" Visibility="Collapsed">
+                    <TextBlock x:Name="NoPasswordText" Style="{StaticResource GstBodyText}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                    <Button Content="poslat e-mail pro nastavení hesla" Style="{StaticResource GstButton}" Click="Forgot_Click"/>
+                    <Button Content="jiný e-mail" Style="{StaticResource GstButton}" Click="OtherEmail_Click" Margin="0,12,0,0"/>
+                </StackPanel>
+
+                <!-- 2c. no account -->
+                <StackPanel x:Name="NoAccountStep" Visibility="Collapsed">
+                    <TextBlock x:Name="NoAccountText" Style="{StaticResource GstBodyText}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                    <Button Content="otevřít my.getslopes.com" Style="{StaticResource GstButton}" Click="OpenWeb_Click"/>
+                    <Button Content="jiný e-mail" Style="{StaticResource GstButton}" Click="OtherEmail_Click" Margin="0,12,0,0"/>
+                </StackPanel>
+
+                <!-- 3. new password from the e-mailed link -->
+                <StackPanel x:Name="ResetStep" Visibility="Collapsed">
+                    <TextBlock x:Name="ResetText" Style="{StaticResource GstBodyText}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                    <TextBlock Text="ODKAZ Z E-MAILU" Style="{StaticResource GstLabelText}" Margin="0,0,0,2"/>
+                    <TextBox x:Name="ResetLinkBox" InputScope="Url" Margin="-12,0,-12,0"/>
+                    <TextBlock Text="NOVÉ HESLO" Style="{StaticResource GstLabelText}" Margin="0,8,0,2"/>
+                    <PasswordBox x:Name="NewPasswordBox" Margin="-12,0,-12,0"/>
+                    <TextBlock Text="ZNOVU" Style="{StaticResource GstLabelText}" Margin="0,8,0,2"/>
+                    <PasswordBox x:Name="NewPasswordBox2" Margin="-12,0,-12,0"/>
+                    <Button x:Name="ResetButton" Content="nastavit heslo a přihlásit" Style="{StaticResource GstButton}" Click="Reset_Click" Margin="0,8,0,0"/>
+                    <Button Content="poslat e-mail znovu" Style="{StaticResource GstButton}" Click="Forgot_Click" Margin="0,12,0,0"/>
+                    <Button Content="zpět na přihlášení" Style="{StaticResource GstButton}" Click="OtherEmail_Click" Margin="0,12,0,0"/>
+                </StackPanel>
+
+                <!-- signed in -->
+                <StackPanel x:Name="SignedInPanel" Visibility="Collapsed">
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid Width="64" Height="64" Margin="0,0,14,0" VerticalAlignment="Top">
+                            <Ellipse Fill="{StaticResource GstSurfaceBrush}"/>
+                            <TextBlock x:Name="AvatarInitials" Style="{StaticResource GstBodyText}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Ellipse x:Name="AvatarEllipse" Visibility="Collapsed">
+                                <Ellipse.Fill>
+                                    <ImageBrush x:Name="AvatarBrush" Stretch="UniformToFill"/>
+                                </Ellipse.Fill>
+                            </Ellipse>
+                        </Grid>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock x:Name="ProfileName" Style="{StaticResource GstBodyText}" FontSize="24" TextTrimming="WordEllipsis"/>
+                            <TextBlock x:Name="ProfileEmail" Style="{StaticResource GstLabelText}" TextTrimming="WordEllipsis"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Text="SDÍLENÍ POLOHY" Style="{StaticResource GstLabelText}" Margin="0,20,0,6"/>
+                    <ctl:ToggleRow x:Name="ShareRow" Title="sdílet polohu s přáteli" Hint="při záznamu, jen ve středisku" Toggled="Share_Toggled"/>
+                    <TextBlock Style="{StaticResource GstLabelText}" TextWrapping="Wrap" Margin="0,6,0,0"
+                               Text="Polohu uvidí jen přátelé ze Slopes, kteří dnes nahrávají ve stejném středisku, a ty uvidíš je. Posílá se každé 3 minuty, po ukončení záznamu se smaže."/>
+
+                    <TextBlock Text="PŘÁTELÉ" Style="{StaticResource GstLabelText}" Margin="0,24,0,6"/>
+                    <StackPanel x:Name="FriendsList"/>
+                    <TextBlock x:Name="FriendsHint" Style="{StaticResource GstLabelText}" TextWrapping="Wrap" Margin="0,4,0,0"
+                               Text="Přátele si přidáš v aplikaci Slopes nebo na my.getslopes.com."/>
+
+                    <TextBlock Text="SYNCHRONIZACE JÍZD" Style="{StaticResource GstLabelText}" Margin="0,24,0,6"/>
+                    <ctl:ToggleRow x:Name="DownloadRow" Title="stahovat dny ze Slopes" Hint="po spuštění aplikace a ručně" Toggled="Sync_Toggled"/>
+                    <ctl:ToggleRow x:Name="UploadRow" Title="nahrávat dny do Slopes" Hint="po uložení záznamu" Margin="0,6,0,0" Toggled="Sync_Toggled"/>
+                    <TextBlock Text="jaké sporty" Style="{StaticResource GstBodyText}" Margin="0,16,0,4"/>
+                    <ctl:ToggleRow x:Name="SkiRow" Title="lyže" Hint="sjezdové a s rolbou" Toggled="Sync_Toggled"/>
+                    <ctl:ToggleRow x:Name="TouringRow" Title="skialpy" Hint="backcountry" Margin="0,6,0,0" Toggled="Sync_Toggled"/>
+                    <ctl:ToggleRow x:Name="OtherRow" Title="ostatní sporty ze Slopes" Hint="běžky, sněžnice, kolo… (stáhnou se jako záznam trasy)" Margin="0,6,0,0" Toggled="Sync_Toggled"/>
+                    <TextBlock Style="{StaticResource GstLabelText}" TextWrapping="Wrap" Margin="0,6,0,0"
+                               Text="Nahrávání zkus nejdřív na jednom dni: v Deníku podrž den a vyber „nahrát do Slopes“. Turistika a chůze se do Slopes nenahrávají."/>
+                    <TextBlock x:Name="SyncStatusText" Style="{StaticResource GstLabelText}" TextWrapping="Wrap" Margin="0,14,0,0"/>
+                    <ProgressBar x:Name="SyncProgress" IsIndeterminate="False" Visibility="Collapsed" Margin="0,4,0,0"/>
+                    <Button x:Name="SyncNowButton" Content="synchronizovat teď" Style="{StaticResource GstButton}" Click="SyncNow_Click" Margin="0,12,0,0"/>
+
+                    <Button Content="odhlásit" Style="{StaticResource GstButton}" BorderBrush="{StaticResource GstStopBrush}" Click="SignOut_Click" Margin="0,28,0,0"/>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</phone:PhoneApplicationPage>
